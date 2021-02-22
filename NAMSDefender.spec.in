@@ -1,0 +1,148 @@
+### %define boost_version @DEFENDER_BOOST_VERSION@
+### -DNO_LOG_DEBUG
+###  -march=native
+%define DEFENDERD_UID      @DEFENDERD_UID@
+%define DEFENDERD_GID      @DEFENDERD_GID@
+%define support_systemd    0
+
+%if 0%{?fedora} && 0%{?rhel}
+%{error: Unsupported Linux distributive}
+%endif
+
+%if 0%{?fedora} > 14 || 0%{?rhel} > 6
+%define support_systemd 1
+%endif
+
+%if 0%{?rhel}
+%define DEFENDERD_CXXFLAGS "-I/usr/include/boost169 -pedantic -Werror -Wno-deprecated-declarations -Wformat -Wno-format-zero-length -fPIC -pipe"
+%define BOOST_LIB_CONFIGURE "--with-boost-libdir=/usr/lib64/boost169"
+%endif
+
+%if 0%{?fedora}
+%define DEFENDERD_CXXFLAGS "-pedantic -Werror -Wno-deprecated-declarations -Wno-placement-new -Wformat -Wno-format-zero-length -O3 -fPIC -pipe"
+##%global debug_package %{nil}
+%endif
+
+Name:           @PACKAGE@
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        NAMS Defender Service
+License:        GPLv3
+Source0:        @PACKAGE@-@VERSION@.tar.gz
+BuildRequires:  autoconf-archive >= 2017.03.21
+Requires:       coreutils, /usr/bin/getent, /usr/sbin/groupadd, /usr/bin/sudo
+Requires:       %{_sysconfdir}/rc.d/init.d, %{_localstatedir}/log, %{_localstatedir}/run,
+Requires:       /usr/lib/tmpfiles.d
+BuildRequires:  /usr/bin/dot, /usr/bin/dia
+Group:          Applications/Tools
+
+%if 0%{?fedora}
+BuildRequires:  boost-devel%{?_isa} >= 1.69
+BuildRequires:  gcc-c++ >= 4.8
+%endif
+
+%if 0%{?rhel}
+BuildRequires:  boost169-devel%{?_isa}
+BuildRequires:  gcc-c++ >= 4.8
+%endif
+
+%description
+NAMS Defender is a anti-fraud part of Fiefly telecommunication platform
+
+
+%package docs
+Summary:        NAMS Defender Service server (documentation)
+Requires:       @PACKAGE@ = @VERSION@
+Group:          Applications/Tools
+
+%description docs
+NAMS Defender Service server (documentation)
+
+
+%package server
+Summary:        NAMS Defender Service server (daemon)
+Requires:       @PACKAGE@ = @VERSION@
+Group:          Applications/Tools
+%if 0%{?fedora}
+Requires:       boost%{?_isa} >= 1.69
+%endif
+
+%if 0%{?rhel}
+Requires:       boost169%{?_isa}
+%endif
+
+%description server
+NAMS Defender Service server (daemon)
+
+
+%prep
+%setup
+
+
+%build
+CXXFLAGS=%{DEFENDERD_CXXFLAGS}%{?BOOST_CXXFLAGS} %{configure} --enable-debug=no %{?BOOST_LIB_CONFIGURE}
+
+%{make_build}
+if [ -z "${NAMS_DEFENDERD_RPM_SKIP_TESTS}" ]; then
+   %{__make} check
+else
+    echo "******************************"
+    echo "*** Unit tests ara skipped ***"
+    echo "******************************"
+fi
+
+%install
+%{__rm} -rf $RPM_BUILD_ROOT
+%{make_install}
+
+%if %{support_systemd}
+rm -rf %{buildroot}/%{_sysconfdir}/rc.d 
+%else
+rm -rf %{buildroot}/%{_sysconfdir}/lib/systemd
+%endif
+
+%pre
+/usr/bin/getent group %{DEFENDERD_GID} >/dev/null || /usr/sbin/groupadd -r %{DEFENDERD_GID} || :
+/usr/bin/getent passwd %{DEFENDERD_UID} >/dev/null || /usr/sbin/useradd -c "Defender services account" -g %{DEFENDERD_GID} -s /sbin/nologin -r -d /var/empty/%{DEFENDERD_UID} %{DEFENDERD_UID} 2>/dev/null || :
+
+
+%post server
+/bin/chown -R %{DEFENDERD_UID}:%{DEFENDERD_GID} %{_localstatedir}/log/nams/defenderd
+/bin/chown -R %{DEFENDERD_UID}:%{DEFENDERD_GID} %{_localstatedir}/lib/nams/defenderd
+/bin/chown -R %{DEFENDERD_UID}:%{DEFENDERD_GID} %{_localstatedir}/run/nams/defenderd
+
+
+%files
+%defattr(-, root, root, 0755)
+%attr(0755, %{DEFENDERD_UID}, %{DEFENDERD_GID}) %dir %{_docdir}/@PACKAGE@
+%{_docdir}/@PACKAGE@/AUTHORS
+%{_docdir}/@PACKAGE@/ChangeLog
+%{_docdir}/@PACKAGE@/COPYING
+%{_docdir}/@PACKAGE@/NEWS
+%{_docdir}/@PACKAGE@/README.md
+%{_docdir}/@PACKAGE@/INSTALL.md
+
+
+%files docs
+%attr(0755, %{DEFENDERD_UID}, %{DEFENDERD_GID}) %dir %{_docdir}/@PACKAGE@/html
+%attr(0755, %{DEFENDERD_UID}, %{DEFENDERD_GID}) %dir %{_docdir}/@PACKAGE@/html/search
+%{_docdir}/@PACKAGE@/*
+
+
+%files server
+%attr(0755, %{DEFENDERD_UID}, %{DEFENDERD_GID}) %dir %{_localstatedir}/run/nams/defenderd
+%attr(0755, %{DEFENDERD_UID}, %{DEFENDERD_GID}) %dir %{_localstatedir}/lib/nams/defenderd
+%attr(0755, %{DEFENDERD_UID}, %{DEFENDERD_GID}) %dir %{_localstatedir}/log/nams/defenderd
+%if %{support_systemd}
+%attr(0644, root, root) %config(noreplace) /usr/lib/systemd/system/defenderd.service
+%else
+%attr(0755, root, root) %{_sysconfdir}/rc.d/init.d/defenderd
+%endif
+%{_bindir}/defenderd
+%config(noreplace) %attr(0644, root, root) %{_sysconfdir}/nams/defenderd/xml.cfg.d/defenderd.xml.cfg
+%config(noreplace) %attr(0644, root, root) %{_sysconfdir}/sysconfig/nams/defenderd
+%config(noreplace) /usr/lib/tmpfiles.d/defenderd.conf
+
+
+%changelog
+@CHANGELOG@
