@@ -1,0 +1,2404 @@
+// File		:ForkedLogBase.h
+// Author	:Victor Kovalevich
+// Created	:Tue Nov  3 10:52:40 +03 2020
+#pragma once
+#include "Defender/Common/MPMCBoundedQueue.h"
+#include "Defender/Common/Impl/LoggerTraits.h"
+#include "Defender/Common/Utils.h"
+#include <boost/interprocess/managed_shared_memory.hpp>
+#include <boost/exception/diagnostic_information.hpp>
+#include <boost/asio.hpp>
+#include <chrono>
+#include <sstream>
+#include <fstream>
+#include <string>
+#include <unordered_map>
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <type_traits>
+#include <mutex>
+#include <thread>
+#include <stdio.h>
+#include <time.h>
+#include <signal.h>
+#include <unistd.h>
+#include <string.h>
+#include <errno.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+
+namespace Defender {
+namespace Common {
+
+//!
+//! @ingroup forked_logger
+//!
+//! @brief Index Collector Unit
+//!
+//! @details Index Collector Unit is intended to manage indexes of shared
+//!          objects; Index Collector Unit is based on MPMC ("Multy Producers -
+//!          Multy Consumers") lock free queue
+//!          (see @ref Defender::Common::MPMCBoundedQueue2)
+//!
+class IndexCollector {
+public:
+    using Index_t = std::size_t;
+    using Node_t = typename Defender::Common::AlignedMPMCBQueueNode<Index_t>::Node_t;
+    using AlignedNodeStorage_t = typename Defender::Common::AlignedMPMCBQueueNode<Index_t>::AlignedNodeStorage_t;
+    using Allocator_t = boost::interprocess::allocator<AlignedNodeStorage_t,
+                                                       boost::interprocess::managed_shared_memory::segment_manager>;
+    //!
+    //! @brief Calculate shared memory segment size
+    //!
+    //! @details Given method allows to get the size of shared memory segment
+    //!          to place Index Collector Unit; that allows to share Index
+    //!          Collector Unit between different process/tread run-time contexts
+    //!
+    //! @param[in] capacity queue capacity
+    //!
+    //! @return shared memory segment size (in bytes) to place Index Collector
+    //!         Unit for passed `capacity` value
+    //!
+    static std::size_t getSharedMemorySegmentSize(const std::size_t capacity) {
+        return sizeof(struct IndexCollector) + sizeof(AlignedNodeStorage_t) * capacity;
+    }
+
+    //!
+    //! @brief Constructor
+    //!
+    //! @details This constructor is intended to be used on "Message Producer" side
+    //!
+    //! @param[in] capacity MPMC queue capacity
+    //! @param[in] allocator allocator to get a memory segment for MPMC queue; usually
+    //!                      shared memory segment allocator is used
+    //!
+    inline IndexCollector(const std::size_t capacity, const Allocator_t& allocator)
+        : queue_(capacity, allocator) {
+    }
+
+    //!
+    //! @brief Constructor
+    //!
+    //! @details This constructor is intended to be used on "Message Consumer" side
+    //!
+    //! @param[in] allocator allocator to get a memory segment for MPMC queue; usually
+    //!                      shared memory segment allocator is used
+    //!
+    inline IndexCollector(const Allocator_t& allocator)
+        : queue_(allocator) {
+    }
+
+    IndexCollector() = delete;
+    IndexCollector(const IndexCollector&) = delete;
+    IndexCollector(IndexCollector&&) = delete;
+    IndexCollector& operator=(const IndexCollector&) = delete;
+    IndexCollector& operator=(IndexCollector&&) = delete;
+
+    //!
+    //! @brief Push an index into the queue
+    //!
+    //! @param[in] value index value to be pushed into the queue
+    //!
+    //! @return `true` if passed value has been pushed successfully;
+    //!         `false` if the operation has failed (it means calling routine
+    //!         should repeat it again itself)
+    inline bool push(const Index_t value) {
+        return queue_.push(value);
+    }
+
+    //!
+    //! @brief Pop an index from the queue
+    //!
+    //! @param[out] value extracted index value
+    //!
+    //! @return `true` if a value has been extracted successfully;
+    //!         `false` if the operation has failed (it means calling routine
+    //!         should repeat it again itself)
+    inline bool pop(Index_t& value) {
+        return queue_.pop(value);
+    }
+
+protected:
+    using Queue_t = Defender::Common::MPMCBoundedQueue2<Index_t, Allocator_t>;
+
+    //!
+    //! @brief MPMC lock free queue to callect indexes
+    //!
+    Queue_t queue_;
+};
+
+//!
+//! @ingroup forked_logger
+//!
+//! @brief Timestamp Representer
+//!
+//! @details Abstact class declaring an interface how to represent a timestamp in
+//!          a human readable format
+class ITimestampRepresentationUnit {
+public:
+    virtual ~ITimestampRepresentationUnit() = default;
+
+    //!
+    //! @brief Convert a timestamp into a string in human readable format
+    //!
+    //! @param[in] timestamp timestamp value to be processed
+    //!
+    //! @return timestamp in human readable format
+    //!
+    virtual std::string operator()(const struct timespec& timestamp) = 0;
+};
+
+using ITimestampRepresentationUnitSPtr_t = std::shared_ptr<ITimestampRepresentationUnit>;
+
+//!
+//!
+//! @ingroup forked_logger
+//!
+//! @brief Timestamp Representer abstract builder
+//!
+//! @param[in] options logger options
+//!
+//! @return Concrete Timestamp Representer according to parameters from passed
+//!         `options`
+//!
+ITimestampRepresentationUnitSPtr_t buildTimestampRepresentationUnit(const Defender::Common::LogOptions& options);
+
+//!
+//! @ingroup forked_logger
+//!
+//! @brief Base class implementing base message manipulate routines
+//!
+//! @tparam MessageLength max length o a message
+//!
+template <std::size_t MessageLength> class MessagePipeBase {
+public:
+    using Message_t = char[MessageLength];
+
+    //!
+    //! @brief Max length of a message
+    //!
+    static const std::size_t MaxMessageLength;
+
+    //!
+    //! @brief Unset Thread ID (tid)
+    //!
+    static const Defender::Common::tid_t TIDUnknown;
+
+protected:
+    //!
+    //! @brief Message container
+    //!
+    struct MessageBody {
+    public:
+        //!
+        //! @typedef Message_t
+        //! @brief Message body buffer
+        //!
+        using Message_t = char[MessageLength];
+
+        //!
+        //! @brief Unset Thread ID (tid)
+        //!
+        static const Defender::Common::tid_t TIDUnknown;
+
+        //!
+        //! Message index
+        //!
+        std::size_t msgIdx_;
+
+        //!
+        //! Message log priority
+        //!
+        Defender::Common::LogPriority logPriority_;
+
+        //!
+        //! Message timestamp
+        //!
+        struct timespec timestamp_;
+
+        //!
+        //! Message thread source
+        //!
+        Defender::Common::tid_t tid_;
+
+        //!
+        //! Message content
+        //!
+        Message_t message_;
+
+        //!
+        //! @brief Constructor
+        //!
+        inline MessageBody()
+            : msgIdx_(0),
+              timestamp_({0, 0}),
+              tid_(TIDUnknown) {
+            memset(&message_, '\0', sizeof(message_));
+        }
+
+        MessageBody(const MessageBody&) = delete;
+        MessageBody(MessageBody&&) = delete;
+        ~MessageBody() = default;
+
+        //!
+        //! @brief Assign operator
+        //!
+        inline MessageBody& operator=(const MessageBody& o) {
+            msgIdx_ = o.msgIdx_;
+            logPriority_ = o.logPriority_;
+            timestamp_ = o.timestamp_;
+            tid_ = o.tid_;
+            memcpy(&message_, &o.message_, sizeof(message_));
+            return *this;
+        }
+    };
+
+    using MessageBody_t = struct MessageBody;
+    using AlignedMessageBodyStorage_t = typename std::aligned_storage<sizeof(MessageBody_t),
+                                                                      std::alignment_of<MessageBody_t>::value>::type;
+    using AlignedMessageBodyStorageAllocator_t = boost::interprocess::allocator<AlignedMessageBodyStorage_t,
+                                                                                boost::interprocess::managed_shared_memory::segment_manager>;
+    //!
+    //! @brief Shared Memory Segment class
+    //!
+    //! @details Shared Memory Segment data structure presents a process/thread
+    //!          shared segment used by Message Providers (publish log messages)
+    //!          and Message Consumer (collects posted log messages and flushes
+    //!          them to a file/stream
+    //!
+    class SharedMemorySegment {
+    public:
+        //!
+        //! @brief Calculate shared memory segment size
+        //!
+        //! @details Given method allows to get the size of Shared Memory Segment
+        //!          instance tp allocate proper interprocess shared memory
+        //!
+        //! @param[in] capacity queue capacity
+        //!
+        //! @return shared memory segment size (in bytes)
+        //!
+        static std::size_t getSharedMemorySegmentSize(const std::size_t capacity) {
+            using AlignedSharedMemorySegmentStorage_t = typename std::aligned_storage<sizeof(SharedMemorySegment),
+                                                                                      std::alignment_of<SharedMemorySegment>::value>::type;
+            return sizeof(AlignedSharedMemorySegmentStorage_t) +
+                2 * IndexCollector::getSharedMemorySegmentSize(capacity) +
+                sizeof(AlignedMessageBodyStorage_t) * capacity +
+                2 * sizeof(std::aligned_storage<sizeof(std::atomic<pid_t>), std::alignment_of<std::atomic<pid_t>>::value>::type);
+        }
+
+        SharedMemorySegment() = delete;
+        SharedMemorySegment(const SharedMemorySegment&) = delete;
+        SharedMemorySegment(SharedMemorySegment&&) = delete;
+
+        //!
+        //! @brief Constructor
+        //!
+        //! @details This constructor is intended to be used on "Message Producer" side
+        //!
+        //! @param[in] capacity queue capacity
+        //! @param[in] allocator memory allocator to be used for memory
+        //!                      allocation purposes (usually shared memory
+        //!                      segment allocator is used)
+        //!
+        SharedMemorySegment(const std::size_t capacity, const AlignedMessageBodyStorageAllocator_t& allocator)
+            : capacity_(capacity),
+              freeBufferIndexCollector_(capacity, allocator),
+              populatedBufferIndexCollector_(capacity, allocator),
+              msgBuffers_(nullptr),
+              producerPId_(-1),
+              consumerPId_(-1),
+              allocator_(allocator) {
+            msgBuffers_ = allocator_.allocate(capacity_);
+        }
+
+        //!
+        //! @brief Constructor
+        //!
+        //! @details This constructor is intended to be used on "Message Consumer" side
+        //!
+        //! @param[in] allocator memory allocator to be used for memory
+        //!                      allocation purposes (usually shared memory
+        //!                      segment allocator is used)
+        //!
+        SharedMemorySegment(const AlignedMessageBodyStorageAllocator_t& allocator)
+            : freeBufferIndexCollector_(allocator),
+              populatedBufferIndexCollector_(allocator),
+              allocator_(allocator) {
+        }
+
+        ~SharedMemorySegment() {
+            allocator_.deallocate(msgBuffers_, capacity_);
+            msgBuffers_ = nullptr;
+        }
+
+        //!
+        //! @brief Reset (initialize) internal buffers to collect published
+        //!        messages
+        //!
+        inline void resetBufferIndexes() {
+            for (std::size_t idx = 0; idx < capacity_; idx++) {
+                auto& msg = reinterpret_cast<MessageBody_t&>(msgBuffers_[idx]);
+                msg.msgIdx_ = idx;
+            }
+        }
+
+        //!
+        //! @brief Reset PID (process id) of Message Producer side
+        //!
+        //! @param[in] pid new process id value
+        //!
+        void resetProducer(const pid_t pid = -1) {
+            producerPId_.store(pid, std::memory_order_release);
+        }
+
+        //!
+        //! @brief Get PID (process id) of Message Producer side
+        //!
+        //! @return PID (process id) of Message Producer side
+        //!
+        pid_t getProducer() const {
+            return producerPId_.load(std::memory_order_acquire);
+        }
+
+        //!
+        //! @brief Reset PID (process id) of Message Consumer side
+        //!
+        //! @param[in] pid new process id value
+        //!
+        void resetConsumer(const pid_t pid = -1) {
+            consumerPId_.store(pid, std::memory_order_release);
+        }
+
+        //!
+        //! @brief Get PID (process id) of Message Consumer side
+        //!
+        //! @return PID (process id) of Message Consumer side
+        //!
+        pid_t getConsumer() const {
+            return consumerPId_.load(std::memory_order_acquire);
+        }
+
+        //!
+        //! MPMC queue capacity
+        //!
+        std::size_t capacity_;
+
+        //!
+        //! Indexes of free message buffers; when a message is published Forked
+        //! Logger engine gets a message index (and reserves appropriate message
+        //! buffer) from given collector and put it back once message flushing
+        //! is over
+        //!
+        IndexCollector freeBufferIndexCollector_;
+
+        //!
+        //! Indexes of populated message buffers (Message Producer gets a free
+        //! message body index (see @ref freeBufferIndexCollector_), populates
+        //! appropriate message body (reffered by message index) and put this
+        //! index into `populatedBufferIndexCollector_`; in the turn Message
+        //! Consumer extracs posted messages' indexes from
+        //! `populatedBufferIndexCollector_`, flushes appropriate messages and
+        //! puts message indexes back to @ref freeBufferIndexCollector_; message
+        //! index process cycle is completed
+        //!
+        IndexCollector populatedBufferIndexCollector_;
+
+        //!
+        //! Message Producer PID (process id)
+        //!
+        mutable std::atomic<pid_t> producerPId_;
+
+        //!
+        //! Message Consumer PID (process id)
+        //!
+        mutable std::atomic<pid_t> consumerPId_;
+
+        //!
+        //! Array of message buffers where published diagnostic messages
+        //! are put into (allocated by using of @ref allocator_ allocator
+        //!
+        typename AlignedMessageBodyStorageAllocator_t::pointer msgBuffers_;
+
+    private:
+        //!
+        //! Memory allocator to prepare @ref msgBuffers_
+        //! **NOTE:** SharedMemorySegment instance should be allocated
+        //!           by using of the same memory allocator so that
+        //!           all components are placed within the same interpocess
+        //!           shared memory segment instance
+        //!
+        AlignedMessageBodyStorageAllocator_t allocator_;
+    };
+
+    using SharedMemorySegment_t = struct SharedMemorySegment;
+
+    using Index_t = typename IndexCollector::Index_t;
+
+    static const std::string SharedMemorySegmentName;
+
+    //!
+    //! @brief Constructor (used on Message Producer side)
+    //!
+    //! Creates shared memory segment used to publish diagnostic messages
+    //!
+    //! @param[in] logOptions loger options
+    //! @param[in] name system wide interprocess shared memory segment
+    //!                 to be created
+    //! @param[in] capacity message queue capacity
+    //! @param[in] perm interprocess shared memory segment access permissions
+    //!
+    MessagePipeBase(const Defender::Common::LogOptions& logOptions,
+                    const std::string& name,
+                    const std::size_t capacity,
+                    const boost::interprocess::permissions& perm = boost::interprocess::permissions())
+        : options_(logOptions),
+          segment_(boost::interprocess::create_only,
+                   name.c_str(),
+                   getSharedMemorySegmentSize(capacity),
+                   nullptr,
+                   perm),
+          segmentData_(segment_.construct<SharedMemorySegment_t>(SharedMemorySegmentName.c_str())(capacity,
+                                                                                                  AlignedMessageBodyStorageAllocator_t(segment_.get_segment_manager()))) {
+        initFreeBufferIndexCollector(capacity);
+    }
+
+    //!
+    //! @brief Constructor (used on Message Consumer side)
+    //!
+    //! Opens existing memory segment used to get published messages
+    //!
+    //! @param[in] logOptions logger options
+    //! @param[in] name system wide interprocess shared memory segment
+    //!
+    MessagePipeBase(const Defender::Common::LogOptions& logOptions,
+                    const std::string& name)
+        : options_(logOptions),
+          segment_(boost::interprocess::open_only,
+                   name.c_str()),
+          segmentData_(segment_.find_or_construct<SharedMemorySegment_t>(SharedMemorySegmentName.c_str())(AlignedMessageBodyStorageAllocator_t(segment_.get_segment_manager()))) {
+    }
+
+    virtual ~MessagePipeBase() = default;
+
+    //!
+    //! @brief This method removes shared memory segment instance used for
+    //!        interprocess communications
+    //!
+    //!
+    void cleanUpShMemSegment() {
+        boost::interprocess::shared_memory_object::remove(segmentName_.c_str());
+    }
+
+    //!
+    //! @brief Initialize Index Collector unit with free (ready to be populated)
+    //!        message buffers' indexes
+    //!
+    //! @param[in] capacity MPMC queue capacity
+    //!
+    void
+    initFreeBufferIndexCollector(const std::size_t capacity) {
+        if (segmentData_) {
+            segmentData_->resetBufferIndexes();
+
+            for (Index_t idx = 0; idx < capacity; idx++) {
+                segmentData_->freeBufferIndexCollector_.push(idx);
+            }
+        }
+    }
+
+    //!
+    //! @brief Calculate shared memory segment size
+    //!
+    //! @param[in] capacity MPMC queue capacity
+    //!
+    //! @return shared memory segment size
+    static std::size_t
+    getSharedMemorySegmentSize(const std::size_t capacity) {
+        // fprintf(stderr,
+        //         "SharedMemorySegment_t::getSharedMemorySegmentSize(capacity): %lu\n",
+        //         SharedMemorySegment_t::getSharedMemorySegmentSize(capacity));
+        return SharedMemorySegment_t::getSharedMemorySegmentSize(capacity);
+    }
+
+    //!
+    //! Logger options
+    //!
+    Defender::Common::LogOptions options_;
+
+    //!
+    //! System wide name of shared memory segment (examine /dev/shmem directory
+    //! to get known if a shared memory segment with given name exists)
+    //!
+    std::string segmentName_;
+
+    //!
+    //! Shared Memory Segment unit
+    //!
+    boost::interprocess::managed_shared_memory segment_;
+
+    //!
+    //! Pointer to the @ref SharedMemorySegment_t instance placed within
+    //! @ref segment_
+    //!
+    SharedMemorySegment_t* segmentData_;
+};
+
+template <std::size_t MessageLength> const std::size_t MessagePipeBase<MessageLength>::MaxMessageLength = MessageLength;
+template <std::size_t MessageLength> const Defender::Common::tid_t MessagePipeBase<MessageLength>::TIDUnknown = -1;
+template <std::size_t MessageLength> const std::string MessagePipeBase<MessageLength>::SharedMemorySegmentName = "MessagePipeSharedSegment";
+template <std::size_t MessageLength> const Defender::Common::tid_t MessagePipeBase<MessageLength>::MessageBody::TIDUnknown = -1;
+
+//!
+//! @ingroup forked_logger
+//!
+//! @brief Message Pipe Producer
+//!
+//! @tparam MessageLength MPMC queue capacity
+//!
+template <std::size_t MessageLength> class ForkedMessagePipeProducer: public MessagePipeBase<MessageLength> {
+public:
+    //!
+    //! @brief Max length of a message
+    //!
+    static const std::size_t MaxMessageLength;
+
+protected:
+    using MessagePipeBase_t = MessagePipeBase<MessageLength>;
+    using MessageBody_t = typename MessagePipeBase_t::MessageBody_t;
+    using Index_t = typename MessagePipeBase_t::Index_t;
+    using CheckBlockStateFunc_t = std::function<bool(const std::size_t)>;
+
+    //!
+    //! @brief Constructor
+    //!
+    //! @param[in] logOptions logger options
+    //! @param[in] name of system wide interprocess shared memory segment
+    //!                 to be created
+    //! @param[in] capacity message queue capacity
+    //! @param[in] perm interprocess shared memory segment access permissions
+    //!
+    ForkedMessagePipeProducer(const Defender::Common::LogOptions& logOptions,
+                              const std::string& name,
+                              const std::size_t capacity,
+                              const boost::interprocess::permissions& perm = boost::interprocess::permissions())
+        : MessagePipeBase_t(logOptions,
+                            name,
+                            capacity,
+                            perm) {
+    }
+
+    virtual ~ForkedMessagePipeProducer() override = default;
+
+    //!
+    //! @brief Reserve a message body (to be populated by posted message)
+    //!
+    //! @param[out] msg reserved message body instance
+    //! @param[in] block boolean flag saying if blocked (`true`) or not-blocking
+    //!                  (`false`) mode is used
+    //!
+    //! @return `true` if operation has completed successfully or `false` if
+    //!         operation has failed (calling routine should re-try to reserve
+    //!         another message body instance itself)
+    //!
+    bool reserveMessage(MessageBody_t*& msg,
+                        const bool block = false) {
+        assert(this->segmentData_ != nullptr);
+
+        Index_t idx;
+
+        do {
+            if (this->segmentData_->freeBufferIndexCollector_.pop(idx)) {
+                assert(reinterpret_cast<MessageBody_t&>(this->segmentData_->msgBuffers_[idx]).msgIdx_ == idx);
+                msg = reinterpret_cast<MessageBody_t*>(&this->segmentData_->msgBuffers_[idx]);
+
+                return true;
+            }
+        } while (block);
+
+        return false;
+    }
+
+    //!
+    //! @brief Reserve a message body (to be populated by posted message)
+    //!
+    //! @param[out] msg reserved message body instance
+    //! @param[in] func valiation functor called to get known if another attempt
+    //!                 to reserve a message body instance should be done (it
+    //!                 returns `true` to go on or `false` to stop trying)
+    //! @return `true` if operation has completed successfully or `false` if
+    //!         operation has failed (calling routine should re-try to reserve
+    //!         another message body instance itself)
+    //!
+    bool reserveMessage(MessageBody_t*& msg,
+                        const CheckBlockStateFunc_t& func) {
+        assert(this->segmentData_ != nullptr);
+        Index_t idx;
+        std::size_t attemptCount = 0;
+        if (func(attemptCount)) {
+            do {
+                if (this->segmentData_->freeBufferIndexCollector_.pop(idx)) {
+                    // if (this->segmentData_->msgBuffers_[idx].msgIdx_!=idx) {
+                    //     fprintf(stderr,
+                    //             "[%s][Error]: segmentData_->msgBuffers_[%lu].msgIdx_==[%lu]\n",
+                    //             __FUNCTION__,
+                    //             idx,
+                    //             this->segmentData_->msgBuffers_[idx].msgIdx_);
+                    // }
+                    assert(reinterpret_cast<MessageBody_t&>(this->segmentData_->msgBuffers_[idx]).msgIdx_ == idx);
+                    msg = reinterpret_cast<MessageBody_t*>(&this->segmentData_->msgBuffers_[idx]);
+                    return true;
+                }
+            } while (func(++attemptCount));
+        }
+        return false;
+    }
+
+    //!
+    //! @brief Push (publish) a populated message
+    //!
+    //! @param[in] msg reserved message body instance
+    //! @param[in] block boolean flag saying if blocked (`true`) or not-blocking
+    //!                  (`false`) mode is used
+    //!
+    //! @return `true` if operation has completed successfully or `false` if
+    //!         operation has failed (calling routine should re-try to reserve
+    //!         another message body instance itself)
+    //!
+    bool pushMessage(const MessageBody_t& msg,
+                     const bool block = false) {
+        assert(this->segmentData_ != nullptr);
+        assert(this->segmentData_->capacity_ > msg.msgIdx_);
+
+        do {
+            if (this->segmentData_->populatedBufferIndexCollector_.push(msg.msgIdx_)) {
+                return true;
+            }
+        } while (block);
+
+        return false;
+    }
+
+    //!
+    //! @brief Push (publish) a populated message
+    //!
+    //! @param[in] msg reserved message body instance
+    //! @param[in] func valiation functor called to get known if another attempt
+    //!                 to reserve a message body instance should be done (it
+    //!                 returns `true` to go on or `false` to stop trying)
+    //! @return `true` if operation has completed successfully or `false` if
+    //!         operation has failed (calling routine should re-try to reserve
+    //!         another message body instance itself)
+    //!
+    bool pushMessage(const MessageBody_t& msg,
+                     const CheckBlockStateFunc_t& func) {
+        assert(this->segmentData_ != nullptr);
+        assert(this->segmentData_->capacity_ > msg.msgIdx_);
+        std::size_t attemtCount = 0;
+        // fprintf(stderr,
+        //         "%s: %d\n",
+        //         __FUNCTION__,
+        //         msg.tid_);
+        if (func(attemtCount)) {
+            do {
+                if (this->segmentData_->populatedBufferIndexCollector_.push(msg.msgIdx_)) {
+                    return true;
+                }
+            } while (func(++attemtCount));
+        }
+        return false;
+    }
+};
+
+template <std::size_t MessageLength> const std::size_t ForkedMessagePipeProducer<MessageLength>::MaxMessageLength = MessageLength;
+
+//!
+//! @ingroup forked_logger
+//!
+//! @brief Message Pipe Consumer
+//!
+//! @tparam MessageLength MPMC queue capacity
+//!
+template <std::size_t MessageLength> class ForkedMessagePipeConsumer: public MessagePipeBase<MessageLength> {
+public:
+    using MessagePipeBase_t = MessagePipeBase<MessageLength>;
+    using MessageBody_t = typename MessagePipeBase_t::MessageBody_t;
+    using Message_t = typename MessagePipeBase_t::Message_t;
+    using Index_t = typename MessagePipeBase_t::Index_t;
+
+    //!
+    //! @brief Max length of a message
+    //!
+    static const std::size_t MaxMessageLength;
+
+    //!
+    //! @brief Unset Thread ID (tid)
+    //!
+    static const Defender::Common::tid_t TIDUnknown;
+
+    //!
+    //! @brief Constructor
+    //!
+    //! @param[in] logOptions logger options
+    //! @param[in] name of system wide interprocess shared memory segment
+    //!                 to be opened
+    ForkedMessagePipeConsumer(const Defender::Common::LogOptions& logOptions,
+                              const std::string& name) try
+        : MessagePipeBase_t(logOptions, name) {
+    } catch (const std::exception& excp) {
+        fprintf(stderr,
+                "%s[%d]: STD exception: [%s]\n",
+                __FUNCTION__,
+                getpid(),
+                excp.what());
+        throw;
+    } catch (const boost::exception& excp) {
+        fprintf(stderr,
+                "%s[%d]: BOOST exception: [%s]\n",
+                __FUNCTION__,
+                getpid(),
+                boost::diagnostic_information(excp).c_str());
+        throw;
+    } catch (...) {
+        fprintf(stderr,
+                "%s[%d]: Unknown/unsupported exception\n",
+                __FUNCTION__,
+                getpid());
+        throw;
+    }
+
+    virtual ~ForkedMessagePipeConsumer() override = default;
+
+    //!
+    //! @brief Get a posted message
+    //!
+    //! @details Discussed message is reserved and posted by using of following
+    //!          routines:
+    //!          * @ref ForkedMessagePipeProducer::reserveMessage
+    //!          * @ref ForkedMessagePipeProducer::pushMessage
+    //!
+    //! @param[out] msg extracted from interprocess queue  message body instance
+    //! @param[in] block boolean flag saying if blocked (`true`) or not-blocking
+    //!                  (`false`) mode is used
+    //! @return `true` if operation has completed successfully or `false` if
+    //!         operation has failed (calling routine should re-try to reserve
+    //!         another message body instance itself)
+    //!
+    bool getMessage(MessageBody_t*& msg,
+                    const bool block = false) {
+        assert(this->segmentData_ != nullptr);
+
+        Index_t idx;
+
+        do {
+            if (this->segmentData_->populatedBufferIndexCollector_.pop(idx)) {
+                assert(reinterpret_cast<MessageBody_t&>(this->segmentData_->msgBuffers_[idx]).msgIdx_ == idx);
+                msg = reinterpret_cast<MessageBody_t*>(&this->segmentData_->msgBuffers_[idx]);
+                return true;
+            }
+        } while (block);
+
+        return false;
+    }
+
+    //!
+    //! @brief Release a message (usually after message content flushing is over)
+    //!
+    //! @param[in] msg message body instance to be released
+    //! @param[in] block boolean flag saying if blocked (`true`) or not-blocking
+    //!                  (`false`) mode is used
+    //!
+    //! @return `true` if operation has completed successfully or `false` if
+    //!         operation has failed (calling routine should re-try to reserve
+    //!         another message body instance itself)
+    //!
+    bool releaseMessage(const MessageBody_t& msg,
+                        const bool block = false) {
+        assert(this->segmentData_ != nullptr);
+        assert(this->segmentData_->capacity_ > msg.msgIdx_);
+
+        do {
+            if (this->segmentData_->freeBufferIndexCollector_.push(msg.msgIdx_)) {
+                return true;
+            }
+        } while (block);
+
+        return false;
+    }
+};
+
+template <std::size_t MessageLength> const std::size_t ForkedMessagePipeConsumer<MessageLength>::MaxMessageLength = MessageLength;
+template <std::size_t MessageLength> const Defender::Common::tid_t ForkedMessagePipeConsumer<MessageLength>::TIDUnknown = -1;
+
+//!
+//! @ingroup forked_logger
+//!
+//! @brief Forked Logger Message Consumer
+//!
+//! @tparam MessageLength MPMC queue capacity
+//!
+template <std::size_t MessageLength> class ForkedLoggerMessageConsumer: public ForkedMessagePipeConsumer<MessageLength> {
+public:
+    using ForkedMessagePipeConsumer_t = ForkedMessagePipeConsumer<MessageLength>;
+    using Message_t = typename ForkedMessagePipeConsumer_t::Message_t;
+    using MessageBody_t = typename ForkedMessagePipeConsumer_t::MessageBody_t;
+
+    //!
+    //! @brief Max length of a message
+    //!
+    static const std::size_t MaxMessageLength;
+
+    //!
+    //! @brief Default number of idle cycles (no messages posted) after forcing
+    //!        flush is done (useful for file destination mode)
+    //!
+    static const std::size_t DefaultIdlePeriod;
+
+    //!
+    //! @brief Unset Thread ID (tid)
+    //!
+    static const Defender::Common::tid_t TIDUnknown;
+
+    virtual ~ForkedLoggerMessageConsumer() override = default;
+
+    //!
+    //! @brief Start running flushing procedure
+    //!
+    //! @details Flushing procedure is a periodic activated process that extracts
+    //!          posted messages and flushes them
+    void run() {
+        flushTimer_.expires_from_now(flushPeriod_);
+        flushTimer_.async_wait([=](const boost::system::error_code& ec) { this->flushTimerHandler(ec); });
+        signal_.async_wait([=](const boost::system::error_code& ec,
+                               const int signalNumber) { this->stopSignalHandler(ec, signalNumber); });
+    }
+
+protected:
+    //!
+    //! @brief Constructor
+    //!
+    //! @param[in] ioService ASIO context instance
+    //! @param[in] logTraits logger options
+    //! @param[in] forkedLogTraits Forked Logger specific options
+    //! @param[in] timestampRepresentationUnit Timestamp Representation Unit
+    //!
+    ForkedLoggerMessageConsumer(boost::asio::io_service& ioService,
+                                const Defender::Common::LogTraits& logTraits,
+                                const Defender::Common::ForkedLogTraits& forkedLogTraits,
+                                const ITimestampRepresentationUnitSPtr_t timestampRepresentationUnit) try
+        : ForkedMessagePipeConsumer_t(logTraits.options_,
+                                      forkedLogTraits.sharedMemorySegmentName_),
+          logSource_(logTraits.logSource_),
+          hostName_(forkedLogTraits.hostName_),
+          flushTimer_(ioService),
+          signal_(ioService),
+          flushPeriod_(forkedLogTraits.flushPeriod_),
+          timestampRepresentationUnit_(timestampRepresentationUnit),
+          hasStopped_(false),
+          fieldDelimiterSymbol_(forkedLogTraits.fieldDelimiterSymbol_),
+          idleCycleNumber_(0),
+          idlePeriod_(forkedLogTraits.idlePeriod_),
+          threadID_(logTraits.options_.get<Defender::Common::LogOptions::OptionEnum::OptionThreadID>()) {
+        signal_.add(forkedLogTraits.stopSignal_);
+    } catch (const std::exception& excp) {
+        fprintf(stderr,
+                "%s[%d]: STD exception: [%s]\n",
+                __FUNCTION__,
+                getpid(),
+                excp.what());
+        throw;
+    } catch (const boost::exception& excp) {
+        fprintf(stderr,
+                "%s[%d]: BOOST exception: [%s]\n",
+                __FUNCTION__,
+                getpid(),
+                boost::diagnostic_information(excp).c_str());
+        throw;
+    } catch (...) {
+        fprintf(stderr,
+                "%s[%d]: Unknown/unsupported exception\n",
+                __FUNCTION__,
+                getpid());
+        throw;
+    }
+
+    //!
+    //! @brief Flush an extracted message
+    //!
+    //! @param[in] pid source side PID (process id)
+    //! @param[in] message message to be flushed
+    //!
+    virtual void flushMessage(const pid_t pid, const MessageBody_t& message) = 0;
+
+    //!
+    //! @brief Flish a finalizing message
+    //!
+    //! @param[in] pid source side PID (process id)
+    //!
+    virtual void flushFinalMessage(const pid_t pid) = 0;
+
+    //!
+    //! @brief Flish a finalizing message if main application is stopping running
+    //!
+    //! @param[in] pid source side PID (process id)
+    //!
+    virtual void flushParentExitedMessage(const pid_t pid) = 0;
+
+    //!
+    //! @brief Flush output if no message has been posted for quite long time
+    //!        period
+    //!
+    virtual void idleFlush() {
+    }
+
+    //!
+    //! @brief Flushing routine called periodically
+    //!
+    //! @param[in] producer Message Producer PID (process id)
+    //! @param[in] bCompleting completing flag that is et to `true` if Message
+    //!                        Producer is stopping / has stopped running
+    //!
+    void doFlushing(const pid_t producer, const bool bCompleting = false) {
+        MessageBody_t* pMsg = nullptr;
+        std::size_t msgCount = 0;
+
+        while (this->getMessage(pMsg)) {
+            flushMessage(producer, *pMsg);
+            this->releaseMessage(*pMsg);
+            msgCount++;
+        }
+
+        if (bCompleting) {
+            //
+            // Check if parent process keeps still running
+            if (hasStopped_) {
+                flushFinalMessage(producer);
+            } else if (!parentIsAlive()) {
+                flushParentExitedMessage(producer);
+                clearHandlers();
+            }
+        } else {
+            if (msgCount == 0) {
+                if ((idleCycleNumber_ = ++idleCycleNumber_ % idlePeriod_) == 0) {
+                    idleFlush();
+                }
+            }
+        }
+    }
+
+    //!
+    //! @brief Check if parent process (Message Producer) is still running
+    //!
+    //! @return `true` if Message Producer process is in alive state
+    //!
+    inline bool parentIsAlive() const {
+        const pid_t pid = this->segmentData_->getProducer();
+        if (pid == -1) {
+            return true;
+        }
+        return (kill(pid, 0) == 0);
+    }
+
+    //!
+    //! @brief Timer callback invoked periodically
+    //!
+    //! @param ec error code set by ASIO engine if an issue has occurred
+    //!
+    void flushTimerHandler(const boost::system::error_code& ec) {
+        //
+        // Flush collected messages to the file
+        if (ec == boost::asio::error::operation_aborted) {
+            return;
+        }
+
+        pid_t producer = this->segmentData_->getProducer();
+
+        if (producer == -1) {
+            if (hasStopped_ == false) {
+                flushTimer_.expires_from_now(flushPeriod_);
+                flushTimer_.async_wait([=](const boost::system::error_code& ec) { this->flushTimerHandler(ec); });
+            }
+        }
+
+        doFlushing(producer);
+
+        if (parentIsAlive() && hasStopped_ == false) {
+            flushTimer_.expires_from_now(flushPeriod_);
+            flushTimer_.async_wait([=](const boost::system::error_code& ec) { this->flushTimerHandler(ec); });
+        } else {
+            doFlushing(producer, true);
+        }
+    }
+
+    //!
+    //! @brief Signal handler invoked due to stopping signal delivery to stop
+    //!        Message Consumer process running
+    //!
+    //! @param[in] ec error code set by ASIO engine if an issue has occurred
+    //! @param[in] signalNumber delivered signal number
+    //!
+    void stopSignalHandler(const boost::system::error_code& ec,
+                           const int signalNumber) {
+        if (ec == boost::asio::error::operation_aborted) {
+            return;
+        }
+        // fprintf(stderr,
+        //         "[INFO][%u][%s]: killed by [%d] signal\n",
+        //         getpid(),
+        //         __FUNCTION__,
+        //         signalNumber);
+        pid_t producer = this->segmentData_->getProducer();
+        flushTimer_.cancel();
+        hasStopped_ = true;
+        doFlushing(producer);
+        doFlushing(producer, true);
+    }
+
+    //!
+    //! @brief Clean up timer and signal handlers
+    //!
+    void clearHandlers() {
+        flushTimer_.cancel();
+        signal_.cancel();
+    }
+
+    //!
+    //! Log source option (put into resulting diagnostic message)
+    //!
+    std::string logSource_;
+
+    //!
+    //! Log source host name (put into resulting diagnostic message)
+    //!
+    std::string hostName_;
+
+    //!
+    //! Timer unit to set up periodic flushing process
+    //!
+    boost::asio::deadline_timer flushTimer_;
+
+    //!
+    //! Signal set unit (used for stopping signal handling)
+    //!
+    boost::asio::signal_set signal_;
+
+    //!
+    //! Flush period
+    //!
+    boost::posix_time::time_duration flushPeriod_;
+
+    //!
+    //! Time Representation Unit
+    //!
+    ITimestampRepresentationUnitSPtr_t timestampRepresentationUnit_;
+
+    //!
+    //! Flag set to `true` if Message Consumer process has been stopped due to
+    //! stopping signal delivery
+    //!
+    bool hasStopped_;
+
+    //!
+    //! Field delimiter symbol (used to compose resulting diagnostic message)
+    //!
+    char fieldDelimiterSymbol_;
+
+    //!
+    //! Idle cycle count; it is incremented in periodically invoked flushing
+    //! procedure (see @ref ForkedLoggerMessageConsumer::doFlushing) if no
+    //! any messages have been posted
+    //!
+    std::size_t idleCycleNumber_;
+
+    //!
+    //! Idle period (in cycle number), if
+    //! @ref ForkedLoggerMessageConsumer::idleCycleNumber_ reaches
+    //! @ref ForkedLoggerMessageConsumer::idlePeriod_ flushing procedure does
+    //! force flushing to complete synchronization of diagnostic message storage
+    //! (e.g. a file)
+    //!
+    std::size_t idlePeriod_;
+
+    //!
+    //! Option saying if a source thread id is added into a log record
+    //!
+    bool threadID_;
+};
+
+template <std::size_t MessageLength> const std::size_t ForkedLoggerMessageConsumer<MessageLength>::MaxMessageLength = MessageLength;
+template <std::size_t MessageLength> using ForkedLoggerMessageConsumerSPtr = std::shared_ptr<ForkedLoggerMessageConsumer<MessageLength>>;
+template <std::size_t MessageLength> const std::size_t ForkedLoggerMessageConsumer<MessageLength>::DefaultIdlePeriod = 16;
+template <std::size_t MessageLength> const Defender::Common::tid_t ForkedLoggerMessageConsumer<MessageLength>::TIDUnknown = 1;
+
+//!
+//! @ingroup forked_logger
+//!
+//! @brief Forked Logger (client API)
+//!
+//! @tparam MessageLength MPMC queue capacity
+//!
+template <std::size_t MessageLength> class ForkedLogger: public ForkedMessagePipeProducer<MessageLength> {
+public:
+    using ForkedMessagePipeProducer_t = ForkedMessagePipeProducer<MessageLength>;
+    using ForkedLoggerMessageConsumerSPtr_t = ForkedLoggerMessageConsumerSPtr<MessageLength>;
+    using Message_t = typename ForkedMessagePipeProducer_t::Message_t;
+    using MessageBody_t = typename ForkedMessagePipeProducer_t::MessageBody_t;
+
+    //!
+    //! @brief Max length of a message
+    //!
+    static const std::size_t MaxMessageLength;
+
+    //!
+    //! @brief Default number of idle cycles (no messages posted) after forcing
+    //!        flush is done (useful for file destination mode)
+    //!
+    static const std::size_t DefaultAttemptNumber;
+
+    //!
+    //! @brief Unset Thread ID (tid)
+    //!
+    static const Defender::Common::tid_t TIDUnknown;
+
+    //!
+    //! @brief Destructor
+    //!
+    virtual ~ForkedLogger() override {
+        //
+        // Stop flushing process
+        // Note: flushing process keeps this value "-1"!
+        if (keepFlushProcessRunning_ == false) {
+            pid_t pid = this->segmentData_->getConsumer();
+            this->segmentData_->resetConsumer();
+
+            if (pid != -1) {
+                int status = -1;
+
+                //
+                // NOTE: as flushing process is spawned by using of double fork
+                //       message producer is not its parent (its parent is `init`)
+                //       thus flushing process can be just stopped, it is not
+                //       necessary to call waitpid() or omething like this
+                if (kill(pid, stopSignal_) == 0) {
+                    //
+                    // Waiting for flushing process stops running and clean up
+                    // runtime environment
+                    int status = 0;
+                    if (waitpid(pid, &status, 0) == 0) {
+                        fprintf(stderr,
+                                "Consumer process [%d] has stopped running",
+                                pid);
+                        this->cleanUpShMemSegment();
+                    }
+                }
+            } else {
+                fprintf(stderr,
+                        "Consumer process id cannot be read from Shared Memory Segment\n");
+            }
+        }
+    }
+
+    //!
+    //! @brief Start / finalize fork / daemonize operations
+    //!
+    //! @details This method is intended to be called when fork/daemonizing
+    //!          procedure  is going to be applied; `false` value of passed
+    //!          `flag` parameter means given process will be respnsible to stop
+    //!          message consumer process running when given one stops running
+    //!          itself;
+    //!          `true` value means given process just keeps message consumer
+    //!          process running when given will be stopped
+    //!
+    //! @param[in] flag boolean flag if Message Consumer process should be
+    //!                 stopped (`false`) or kept running (`true`)
+    //!
+    //! @return old value of changed flag
+    //!
+    inline bool keepFlushProcessRunning(const bool flag = true) {
+        //
+        // NOTE:
+        bool oldValue = keepFlushProcessRunning_;
+        keepFlushProcessRunning_ = flag;
+        return oldValue;
+    }
+
+    //!
+    //! @brief Reset Message Producer PID (process ID)
+    //!
+    //! @details this method is invoked by the process that wanted to get a
+    //!          message producer; `false` means message producer process
+    //!          PID is set to `-1` that in the turn causes message consumer
+    //!          process not to check if producing process is alive and not
+    //!          to flush collected messages;
+    //!          passed `true` value means calling process becames the message
+    //!          producer; that in the turn causes message consumer process to
+    //!          start checking message producer availability againg and go on
+    //!          flushing collected messages;
+    //!          usually given method is invoked in parent/child process scopes
+    //!          to switch logging from the parrent to the child, e.g.
+    //!
+    //!          resetMessageProducer(false);
+    //!          keepFlushProcessRunning(true);
+    //!          pid_t pid = fork();
+    //!          if (pid == 0) {
+    //!             /* Child process becomes the message producer */
+    //!             resetMessageProducer(true);
+    //!             keepFlushProcessRunning(false);
+    //!          } else if (pid < 0) {
+    //!             /* An issue has occured, parent would like to keep logging */
+    //!             resetMessageProducer(true);
+    //!             keepFlushProcessRunning(false);
+    //!             exit(1);
+    //!          } else {
+    //!             /* Parent process stops running */
+    //!             exit(0);
+    //!          }
+    //! @param[in] flag boolean flag if Message Producer updates process id
+    //!                 (`true`) (see @ref MessagePipeBase::SharedMemorySegment)
+    //!                 or reset it to switch off check alive state of Message
+    //!                 Producer
+    //!
+    inline void resetMessageProducer(const bool flag = false) {
+        if (flag) {
+            this->segmentData_->resetProducer(getpid());
+        } else {
+            this->segmentData_->resetProducer();
+        }
+    }
+
+    //!
+    //! @brief Publish EMERG diagnostic message
+    //!
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void emerg(const char* format,
+                      ...) __attribute__((format(printf, 2, 3))) {
+        va_list args;
+        va_start(args, format);
+        logva(Defender::Common::LogPriority::Emerg, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish EMERG diagnostic message in a signal handler
+    //!
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void emerg(const int signal,
+                      const char* format,
+                      ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logva(signal, Defender::Common::LogPriority::Emerg, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish EMERG diagnostic message
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void emergt(const Defender::Common::tid_t tid,
+                       const char* format,
+                       ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, Defender::Common::LogPriority::Emerg, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish EMERG diagnostic message in a signal handler
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void emergt(const Defender::Common::tid_t tid,
+                       const int signal,
+                       const char* format,
+                       ...) __attribute__((format(printf, 4, 5))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, signal, Defender::Common::LogPriority::Emerg, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish FATAL diagnostic message
+    //!
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void fatal(const char* format,
+                      ...) __attribute__((format(printf, 2, 3))) {
+        va_list args;
+        va_start(args, format);
+        logva(Defender::Common::LogPriority::Fatal, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish FATAL diagnostic message in a signal handler
+    //!
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void fatal(const int signal,
+                      const char* format,
+                      ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logva(signal, Defender::Common::LogPriority::Fatal, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish FATAL diagnostic message
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void fatalt(const Defender::Common::tid_t tid,
+                       const char* format,
+                       ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, Defender::Common::LogPriority::Fatal, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish FATAL diagnostic message in a signal handler
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void fatalt(const Defender::Common::tid_t tid,
+                       const int signal,
+                       const char* format,
+                       ...) __attribute__((format(printf, 4, 5))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, signal, Defender::Common::LogPriority::Fatal, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish ALERT diagnostic message
+    //!
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void alert(const char* format,
+                      ...) __attribute__((format(printf, 2, 3))) {
+        va_list args;
+        va_start(args, format);
+        logva(LogPriority::Alert, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish ALERT diagnostic message in a signal handler
+    //!
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void alert(const int signal,
+                      const char* format,
+                      ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logva(signal, Defender::Common::LogPriority::Alert, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish ALERT diagnostic message
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void alertt(const Defender::Common::tid_t tid,
+                       const char* format,
+                       ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, Defender::Common::LogPriority::Alert, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish ALERT diagnostic message in a signal handler
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void alertt(const Defender::Common::tid_t tid,
+                       const int signal,
+                       const char* format,
+                       ...) __attribute__((format(printf, 4, 5))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, signal, Defender::Common::LogPriority::Alert, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish CRIT diagnostic message
+    //!
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void crit(const char* format,
+                     ...) __attribute__((format(printf, 2, 3))) {
+        va_list args;
+        va_start(args, format);
+        logva(Defender::Common::LogPriority::Crit, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish CRIT diagnostic message in a signal handler
+    //!
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void crit(const int signal,
+                     const char* format,
+                     ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logva(signal, Defender::Common::LogPriority::Crit, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish CRIT diagnostic message
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void critt(const Defender::Common::tid_t tid,
+                      const char* format,
+                      ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, Defender::Common::LogPriority::Crit, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish CRIT diagnostic message in a signal handler
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void critt(const Defender::Common::tid_t tid,
+                      const int signal,
+                      const char* format,
+                      ...) __attribute__((format(printf, 4, 5))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, signal, Defender::Common::LogPriority::Crit, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish ERROR diagnostic message
+    //!
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void error(const char* format,
+                      ...) __attribute__((format(printf, 2, 3))) {
+        va_list args;
+        va_start(args, format);
+        logva(Defender::Common::LogPriority::Error, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish ERROR diagnostic message in a signal handler
+    //!
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void error(const int signal,
+                      const char* format,
+                      ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logva(signal, Defender::Common::LogPriority::Error, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish ERROR diagnostic message
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void errort(const Defender::Common::tid_t tid,
+                       const char* format,
+                       ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, Defender::Common::LogPriority::Error, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish ERROR diagnostic message in a signal handler
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void errort(const Defender::Common::tid_t tid,
+                       const int signal,
+                       const char* format,
+                       ...) __attribute__((format(printf, 4, 5))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, signal, Defender::Common::LogPriority::Error, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish WARN diagnostic message
+    //!
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void warn(const char* format,
+                     ...) __attribute__((format(printf, 2, 3))) {
+        va_list args;
+        va_start(args, format);
+        logva(Defender::Common::LogPriority::Warn, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish WARN diagnostic message in a signal handler
+    //!
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void warn(const int signal,
+                     const char* format,
+                     ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logva(signal, Defender::Common::LogPriority::Warn, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish WARN diagnostic message
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void warnt(const Defender::Common::tid_t tid,
+                      const char* format,
+                      ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, Defender::Common::LogPriority::Warn, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish WARN diagnostic message in a signal handler
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void warnt(const Defender::Common::tid_t tid,
+                      const int signal,
+                      const char* format,
+                      ...) __attribute__((format(printf, 4, 5))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, signal, Defender::Common::LogPriority::Warn, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish NOTICE diagnostic message
+    //!
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void notice(const char* format,
+                       ...) __attribute__((format(printf, 2, 3))) {
+        va_list args;
+        va_start(args, format);
+        logva(Defender::Common::LogPriority::Notice, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish NOTICE diagnostic message in a signal handler
+    //!
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void notice(const int signal,
+                       const char* format,
+                       ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logva(signal, Defender::Common::LogPriority::Notice, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish NOTICE diagnostic message
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void noticet(const Defender::Common::tid_t tid,
+                        const char* format,
+                        ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, Defender::Common::LogPriority::Notice, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish NOTICE diagnostic message in a signal handler
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void noticet(const Defender::Common::tid_t tid,
+                        const int signal,
+                        const char* format,
+                        ...) __attribute__((format(printf, 4, 5))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, signal, Defender::Common::LogPriority::Notice, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish INFO diagnostic message
+    //!
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void info(const char* format,
+                     ...) __attribute__((format(printf, 2, 3))) {
+        va_list args;
+        va_start(args, format);
+        logva(Defender::Common::LogPriority::Info, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish INFO diagnostic message in a signal handler
+    //!
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void info(const int signal,
+                     const char* format,
+                     ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logva(signal, Defender::Common::LogPriority::Info, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish INFO diagnostic message
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void infot(const Defender::Common::tid_t tid,
+                      const char* format,
+                      ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, Defender::Common::LogPriority::Info, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish INFO diagnostic message in a signal handler
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void infot(const Defender::Common::tid_t tid,
+                      const int signal,
+                      const char* format,
+                      ...) __attribute__((format(printf, 4, 5))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, signal, Defender::Common::LogPriority::Info, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish DEBUG diagnostic message
+    //!
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void debug(const char* format,
+                      ...) __attribute__((format(printf, 2, 3))) {
+        va_list args;
+        va_start(args, format);
+        logva(Defender::Common::LogPriority::Debug, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish DEBUG diagnostic message in a signal handler
+    //!
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void debug(const int signal,
+                      const char* format,
+                      ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logva(signal, Defender::Common::LogPriority::Debug, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish DEBUG diagnostic message
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void debugt(const Defender::Common::tid_t tid,
+                       const char* format,
+                       ...) __attribute__((format(printf, 3, 4))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, Defender::Common::LogPriority::Debug, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Publish DEBUG diagnostic message in a signal handler
+    //!
+    //! @param[in] tid thread ID
+    //! @param[in] signal delivered signal number
+    //! @param[in] format message representation format
+    //! @param[in] ... variable argument lists
+    //!
+    inline void debugt(const Defender::Common::tid_t tid,
+                       const int signal,
+                       const char* format,
+                       ...) __attribute__((format(printf, 4, 5))) {
+        va_list args;
+        va_start(args, format);
+        logvat(tid, signal, Defender::Common::LogPriority::Debug, format, args);
+        va_end(args);
+    }
+
+    //!
+    //! @brief Check if publishing of EMERG messages is allowed
+    //!
+    //! @return `true` if EMERG messages are allowed,
+    //!         `false` if EMERG messages are disabled
+    //!
+    inline bool isEmergEnabled() const {
+        return (toIntegral(logPriority_.load(std::memory_order_relaxed)) >= toIntegral(Defender::Common::LogPriority::Emerg));
+    }
+
+    //!
+    //! @brief Check if publishing of FATAL messages is allowed
+    //!
+    //! @return `true` if FATAL messages are allowed,
+    //!         `false` if FATAL messages are disabled
+    //!
+    inline bool isFatalEnabled() const {
+        return (toIntegral(logPriority_.load(std::memory_order_relaxed)) >= toIntegral(Defender::Common::LogPriority::Fatal));
+    }
+
+    //!
+    //! @brief Check if ALERT publishing of  messages is allowed
+    //!
+    //! @return `true` if ALERT messages are allowed,
+    //!         `false` if ALERT messages are disabled
+    //!
+    inline bool isAlertEnabled() const {
+        return (toIntegral(logPriority_.load(std::memory_order_relaxed)) >= toIntegral(Defender::Common::LogPriority::Alert));
+    }
+
+    //!
+    //! @brief Check if publishing of CRIT messages is allowed
+    //!
+    //! @return `true` if CRIT messages are allowed,
+    //!         `false` if CRIT messages are disabled
+    //!
+    inline bool isCritEnabled() const {
+        return (toIntegral(logPriority_.load(std::memory_order_relaxed)) >= toIntegral(Defender::Common::LogPriority::Crit));
+    }
+
+    //!
+    //! @brief Check if publishing of ERROR messages is allowed
+    //!
+    //! @return `true` if ERROR messages are allowed,
+    //!         `false` if ERROR messages are disabled
+    //!
+    inline bool isErrorEnabled() const {
+        return (toIntegral(logPriority_.load(std::memory_order_relaxed)) >= toIntegral(Defender::Common::LogPriority::Error));
+    }
+
+    //!
+    //! @brief Check if PROD mode is activated
+    //!
+    //! @return `true` if PROD mode is activated,
+    //!         `false` if PROD mode is disabled
+    //!
+    inline bool isProdMode() const {
+        return (prodMode_.load(std::memory_order_relaxed));
+    }
+
+    //!
+    //! @brief Check if publishing of WARN messages is allowed
+    //!
+    //! @return `true` if WARN messages are allowed,
+    //!         `false` if WARN messages are disabled
+    //!
+    inline bool isWarnEnabled() const {
+        return (toIntegral(logPriority_.load(std::memory_order_relaxed)) >= toIntegral(Defender::Common::LogPriority::Warn));
+    }
+
+    //!
+    //! @brief Check if publishing of NOTICE messages is allowed
+    //!
+    //! @return `true` if NOTICE messages are allowed,
+    //!         `false` if NOTICE messages are disabled
+    //!
+    inline bool isNoticeEnabled() const {
+        return (toIntegral(logPriority_.load(std::memory_order_relaxed)) >= toIntegral(Defender::Common::LogPriority::Notice));
+    }
+
+    //!
+    //! @brief Check if publishing of INFO messages is allowed
+    //!
+    //! @return `true` if INFO messages are allowed,
+    //!         `false` if INFO messages are disabled
+    //!
+    inline bool isInfoEnabled() const {
+        return (toIntegral(logPriority_.load(std::memory_order_relaxed)) >= toIntegral(Defender::Common::LogPriority::Info));
+    }
+
+    //!
+    //! @brief Check if publishing of DEBUG messages is allowed
+    //!
+    //! @return `true` if DEBUG messages are allowed,
+    //!         `false` if DEBUG messages are disabled
+    //!
+    inline bool isDebugEnabled() const {
+        return (toIntegral(logPriority_.load(std::memory_order_relaxed)) >= toIntegral(Defender::Common::LogPriority::Debug));
+    }
+
+    //!
+    //! @brief Increase Log Priority level (increase log detail level)
+    //!
+    inline void increaseLogPriorityLevel() {
+        auto value = toIntegral(logPriority_.load(std::memory_order_relaxed));
+        if (value < toIntegral(LogPriority::Debug)) {
+            logPriority_.store(static_cast<LogPriority>(++value),
+                               std::memory_order_relaxed);
+        }
+    }
+
+    //!
+    //! @brief Decrease Log Priority level (decrease log detail level)
+    //!
+    inline void decreaseLogPriorityLevel() {
+        auto value = toIntegral(logPriority_.load(std::memory_order_relaxed));
+        if (value > toIntegral(LogPriority::Emerg)) {
+            logPriority_.store(static_cast<LogPriority>(--value),
+                               std::memory_order_relaxed);
+        }
+    }
+
+    //!
+    //! @brief Activate PROD mode
+    //!
+    inline void turnLogFacilitiesIntoProdMode() {
+        logPriority_ = LogPriority::Error;
+        prodMode_.store(true,
+                        std::memory_order_relaxed);
+    }
+
+    //!
+    //! @brief Activate INFO mode
+    //!
+    inline void turnLogFacilitiesIntoInfoMode() {
+        logPriority_ = LogPriority::Info;
+    }
+
+protected:
+    using LogPriority_t = std::atomic<Defender::Common::LogPriority>;
+    using ProcessForkedLoggerMap_t = std::unordered_map<pid_t, std::atomic<ForkedLogger<MessageLength>*>>;
+    using ConsumerBuilder_t = std::function<ForkedLoggerMessageConsumerSPtr_t(boost::asio::io_service&)>;
+
+    // static const std::size_t StartUpPeriod;
+    static const std::chrono::duration<std::size_t> StartUpPeriod;
+
+    ForkedLogger() = delete;
+
+    //!
+    //! @brief Constructor
+    //!
+    //! @param[in] logTraits Logger options
+    //! @param[in] forkedLogTraits Forked Logger specific options
+    //! @param[in] cpuAffinityPolicy CPU Affinity Policy unit
+    //! @param[in] perm access permissions applied to created shared memory
+    //!                 segment
+    //!
+    ForkedLogger(const Defender::Common::LogTraits& logTraits,
+                 const Defender::Common::ForkedLogTraits& forkedLogTraits,
+                 const Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t& cpuAffinityPolicy,
+                 const boost::interprocess::permissions& perm = boost::interprocess::permissions())
+        : ForkedMessagePipeProducer_t(logTraits.options_,
+                                      forkedLogTraits.sharedMemorySegmentName_,
+                                      forkedLogTraits.messageQueueSize_,
+                                      perm),
+          logPriority_(logTraits.logPriority_),
+          logSource_(logTraits.logSource_),
+          hostName_(forkedLogTraits.hostName_),
+          cpuAffinityPolicy_(cpuAffinityPolicy),
+          flushPeriod_(forkedLogTraits.flushPeriod_),
+          stopSignal_(forkedLogTraits.stopSignal_),
+          maxAttemptNumber_(forkedLogTraits.maxAttemptNumber_),
+          logInProgress_(false),
+          addedSignalHandlerLoggedMessage_(false),
+          keepFlushProcessRunning_(false) {
+        this->segmentData_->resetProducer(getpid());
+    }
+
+    //!
+    //! @brief Check if an operation can go on as the number of attempts has not
+    //!        expired yet
+    //!
+    //! @param[in] iterationCount iteration number
+    //!
+    //! @return `true` if calling routine can go on doing
+    //!
+    bool checkBlockState(const std::size_t iterationCount) {
+        if (iterationCount < maxAttemptNumber_) {
+            return true;
+        }
+        if ((iterationCount % maxAttemptNumber_) == 0) {
+            pid_t pid = this->segmentData_->getConsumer();
+            if (pid == -1) {
+                // fprintf(stderr,
+                //         "[WARN][%s][%d][%d]: Unable to put/release a message at [%lu] request iteration "
+                //         "as Flushing Process has already stopped [%d]\n",
+                //         __FUNCTION__,
+                //         getpid(),
+                //         Defender::Common::getTid(),
+                //         iterationCount,
+                //         pid);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    //!
+    //! @brief Prepare a log message and put it into MPMC queue
+    //!
+    //! @param[in] tid source thread TID (thread ID)
+    //! @param[in] logPriority message log priority
+    //! @param[in] format message format
+    //! @param[in] va list of arguments used to compose diagnostic message
+    //!
+    void logvat(const Defender::Common::tid_t tid,
+                const Defender::Common::LogPriority logPriority,
+                const char* format,
+                va_list va) {
+        // fprintf(stderr,
+        //         "%s: %d\n",
+        //         __FUNCTION__,
+        //         tid);
+        MessageBody_t* pMsg = nullptr;
+        auto func = [=](const std::size_t count) {
+            return this->checkBlockState(count);
+        };
+        auto completeLog = [=]() {
+            logInProgress_.store(false, std::memory_order_release);
+        };
+        logInProgress_.store(true, std::memory_order_acquire);
+        Defender::Common::CallAtReturn<> c(completeLog);
+        if (func(maxAttemptNumber_) == false) {
+            return;
+        }
+        if (this->reserveMessage(pMsg, func)) {
+            clock_gettime(CLOCK_REALTIME, &pMsg->timestamp_);
+            pMsg->logPriority_ = logPriority;
+            pMsg->tid_ = tid;
+            vsnprintf(pMsg->message_, sizeof(pMsg->message_), format, va);
+            this->pushMessage(*pMsg, func);
+        }
+        //
+        // Check if a message in signal handler has been logged
+        bool v = true;
+        if (addedSignalHandlerLoggedMessage_.compare_exchange_strong(v,
+                                                                     false,
+                                                                     std::memory_order_acquire)) {
+            if (this->reserveMessage(pMsg, func)) {
+                pMsg->timestamp_ = signalHandlerLoggedMessage_.timestamp_;
+                pMsg->logPriority_ = signalHandlerLoggedMessage_.logPriority_;
+                pMsg->tid_ = signalHandlerLoggedMessage_.tid_;
+                memcpy(pMsg->message_,
+                       signalHandlerLoggedMessage_.message_,
+                       sizeof(pMsg->message_));
+                this->pushMessage(*pMsg, func);
+            }
+        }
+    }
+
+    //!
+    //! @brief Sinal handler speciic implementation of `logvat` method
+    //!        to prepare a log message and put it into MPMC queue
+    //!
+    //! @details **NOTE:** this method is intended to be invoked in signal
+    //!          handlers only!
+    //!
+    //! @param[in] tid source thread TID (thread ID)
+    //! @param[in] signal delivered signal number
+    //! @param[in] logPriority message log priority
+    //! @param[in] format message format
+    //! @param[in] va list of arguments used to compose diagnostic message
+    //!
+    void logvat(const Defender::Common::tid_t tid,
+                const int signal,
+                const Defender::Common::LogPriority logPriority,
+                const char* format,
+                va_list va) {
+        bool logInProgress = logInProgress_.load(std::memory_order_relaxed);
+        if (logInProgress) {
+            clock_gettime(CLOCK_REALTIME,
+                          &signalHandlerLoggedMessage_.timestamp_);
+            signalHandlerLoggedMessage_.logPriority_ = logPriority;
+            signalHandlerLoggedMessage_.tid_ = tid;
+            vsnprintf(signalHandlerLoggedMessage_.message_,
+                      sizeof(signalHandlerLoggedMessage_.message_),
+                      format,
+                      va);
+            addedSignalHandlerLoggedMessage_.store(true,
+                                                   std::memory_order_release);
+            return;
+        }
+        logvat(tid, logPriority, format, va);
+    }
+
+    //!
+    //! @brief Prepare a log message and put it into MPMC queue
+    //!
+    //! @param[in] logPriority message log priority
+    //! @param[in] format message format
+    //! @param[in] va list of arguments used to compose diagnostic message
+    //!
+    void logva(const Defender::Common::LogPriority logPriority,
+               const char* format,
+               va_list va) {
+        logvat(TIDUnknown, logPriority, format, va);
+    }
+
+    //!
+    //! @brief Sinal handler speciic implementation of `logvat` method
+    //!        to prepare a log message and put it into MPMC queue
+    //!
+    //! @details **NOTE:** this method is intended to be invoked in signal
+    //!          handlers only!
+    //!
+    //! @param[in] signal delivered signal number
+    //! @param[in] logPriority message log priority
+    //! @param[in] format message format
+    //! @param[in] va list of arguments used to compose diagnostic message
+    //!
+    void logva(const int signal,
+               const Defender::Common::LogPriority logPriority,
+               const char* format,
+               va_list va) {
+        logvat(TIDUnknown, signal, logPriority, format, va);
+    }
+
+    //!
+    //! @brief Start Message Consumer (message flushing) process
+    //!
+    //! @param[in] consumerBuilder Message Consumer abstract builder
+    //!
+    void startFlushingProcess(const ConsumerBuilder_t& consumerBuilder) {
+        startFlushingProcess(buildTimestampRepresentationUnit(this->options_),
+                             consumerBuilder);
+    }
+
+    //!
+    //! @brief Start Message Consumer (message flushing) process
+    //!
+    //! @param[in] timestampRepresentationUnit Timestamp Representation Unit
+    //! @param[in] consumerBuilder Message Consumer abstract builder
+    //!
+    void startFlushingProcess(const ITimestampRepresentationUnitSPtr_t& timestampRepresentationUnit,
+                              const ConsumerBuilder_t& consumerBuilder) {
+        bool flag = keepFlushProcessRunning(true);
+        pid_t pid = doubleFork(false, false);
+        if (pid < 0) {
+            std::ostringstream ostr;
+            ostr << "Unable to fork flushing process due to occurred issue: ["
+                 << strerror(errno)
+                 << "]";
+            throw std::runtime_error(ostr.str());
+        }
+        if (pid == 0) {
+            //
+            // Flushing (consumer) process
+            ForkedLoggerMessageConsumerSPtr_t flushingProcess;
+            boost::asio::io_service ioService;
+            try {
+                this->segmentData_->resetConsumer(getpid());
+                // fprintf(stderr,
+                //         "%s[%d]: start process\n",
+                //         __FUNCTION__,
+                //         getpid());
+                //
+                // It is a good time to set up proper CPU affinity
+                if (cpuAffinityPolicy_) {
+                    (*cpuAffinityPolicy_)();
+                }
+                flushingProcess = consumerBuilder(ioService);
+                // fprintf(stderr,
+                //         "%s[%d]: flushingProcess: [%p]",
+                //         __FUNCTION__,
+                //         getpid(),
+                //         flushingProcess);
+                flushingProcess->run();
+                ioService.run();
+                // fprintf(stderr,
+                //         "%s[%d]: finish process\n",
+                //         __FUNCTION__,
+                //         getpid());
+                flushingProcess.reset();
+            } catch (const std::exception& excp) {
+                fprintf(stderr,
+                        "%s[%d]: STD exception: [%s]\n",
+                        __FUNCTION__,
+                        getpid(),
+                        excp.what());
+                ioService.stop();
+                flushingProcess.reset();
+                exit(1);
+            } catch (const boost::exception& excp) {
+                fprintf(stderr,
+                        "%s[%d]: BOOST exception: [%s]\n",
+                        __FUNCTION__,
+                        getpid(),
+                        boost::diagnostic_information(excp).c_str());
+                ioService.stop();
+                flushingProcess.reset();
+                exit(2);
+            } catch (...) {
+                fprintf(stderr,
+                        "%s[%d]: Unknown/unsupported exception\n",
+                        __FUNCTION__,
+                        getpid());
+                ioService.stop();
+                flushingProcess.reset();
+                exit(3);
+            }
+            // fprintf(stderr,
+            //         "%s: exit process: [%d]\n",
+            //         __FUNCTION__,
+            //         getpid());
+            exit(0);
+        }
+
+        //
+        // Parent (main) process
+        // fprintf(stderr,
+        //         "Spawned process: [%d]\n",
+        //         pid);
+        pid_t p = pid;
+        keepFlushProcessRunning(flag);
+
+        //
+        // Waiting a bit until flushing process starts running and check its state
+        // usleep(StartUpPeriod);
+        // auto ts = std::chrono::high_resolution_clock::now() + StartUpPeriod;
+        // std::this_thread::sleep_until(ts);
+        std::this_thread::sleep_for(StartUpPeriod);
+        if ((p = this->segmentData_->getConsumer()) <= 0) {
+            std::stringstream os;
+            os << "Unable to start daemonized Forked Logger flushing process properly: "
+               << "expected flushing process id ["
+               << pid
+               << "], read from shared segment: ["
+               << p
+               << "]";
+            throw std::runtime_error(os.str());
+        }
+        if (kill(p, 0) != 0) {
+            std::stringstream os;
+            os << "Unable to get known if flushing process ["
+               << p
+               << "] (expected value: ["
+               << pid
+               << "]) has started properly due to occurred issue: ["
+               << strerror(errno)
+               << "]";
+            throw std::runtime_error(os.str());
+        }
+    }
+
+    //!
+    //! Log Priority value
+    //!
+    LogPriority_t logPriority_;
+
+    //!
+    //! Log source (application acronym)
+    //!
+    std::string logSource_;
+
+    //!
+    //! Host name where application is running
+    //!
+    std::string hostName_;
+
+    //!
+    //! CPU Affinity Policy unit
+    //!
+    Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t cpuAffinityPolicy_;
+
+    //!
+    //! Timestamp Representation Unit
+    //!
+    ITimestampRepresentationUnitSPtr_t timestampRepresentationUnit_;
+
+    //!
+    //! Flush period flushing (Mesage Consumer) process extracts posted messages
+    //! and puts them to the destination (file, stream, etc.)
+    //!
+    boost::posix_time::time_duration flushPeriod_;
+
+    //!
+    //! Signal used to stop fluhing process running
+    //!
+    int stopSignal_;
+
+    //!
+    //! Flag if PROD mode is choosen
+    //!
+    std::atomic<bool> prodMode_;
+
+    //!
+    //! Max number od attempts to push/pop a messages to/from MPMC queue
+    //!
+    std::size_t maxAttemptNumber_;
+
+    //!
+    //! Flag if a log operation is in progress now; uses to avoid reentering
+    //! in asynchronously invoked signal handlers
+    //!
+    std::atomic<bool> logInProgress_;
+
+    //!
+    //! Message buffer to keep a message logged in a signal handler if `logvat`
+    //! method has been interrupted due to a signal delivery
+    //!
+    MessageBody_t signalHandlerLoggedMessage_;
+
+    //!
+    //! Flag if `signalHandlerLoggedMessage_` has been populated in a signal
+    //! handler
+    //!
+    std::atomic<bool> addedSignalHandlerLoggedMessage_;
+
+    //!
+    //! Boolean flag says if flushing process should go on running even message
+    //! producer is going to stop
+    //!
+    bool keepFlushProcessRunning_;
+
+    template <class LoggerImplType> friend class ForkedLoggerWrapper;
+};
+
+template <std::size_t MessageLength> const std::size_t ForkedLogger<MessageLength>::MaxMessageLength = MessageLength;
+// template <std::size_t MessageLength> const std::size_t ForkedLogger<MessageLength>::StartUpPeriod = 500000;
+template <std::size_t MessageLength> const std::chrono::duration<std::size_t> ForkedLogger<MessageLength>::StartUpPeriod(1);
+template <std::size_t MessageLength> const Defender::Common::tid_t ForkedLogger<MessageLength>::TIDUnknown = -1;
+template <std::size_t MessageLength> const std::size_t ForkedLogger<MessageLength>::DefaultAttemptNumber = 50;
+template <std::size_t MessageLength> using ForkedLoggerSPtr = std::shared_ptr<ForkedLogger<MessageLength>>;
+
+//!
+//! @brief Represent log priority value in human readable hormat
+//!
+//! @param[in] logPriority log priority value
+//!
+//! @return string with log priority value in human readable hormat
+//!
+inline const std::string& toString(const Defender::Common::LogPriority& logPriority) {
+    static const std::string str[] = {"EMERG",
+                                      "FATAL",
+                                      "ALERT",
+                                      "CRIT",
+                                      "ERROR",
+                                      "WARN",
+                                      "NOTICE",
+                                      "INFO",
+                                      "DEBUG"};
+
+    return str[toIntegral(logPriority) - 0x1100];
+}
+
+}  // namespace Common
+}  // namespace Defender

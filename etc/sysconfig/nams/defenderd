@@ -1,0 +1,23 @@
+#!/bin/sh
+#
+# You can set/update following variables used in start/stop script
+#
+#
+# Service's configuration file 
+# DEFENDERD_CONFIG
+
+#
+# Expected time (in second) daemon start procedure can take
+DEFENDERD_START_TIMEOUT=5
+
+#
+# Expected time (in second) daemon stop procedure can take
+DEFENDERD_STOP_TIMEOUT=10
+
+#
+# Instruction used to start FOEGW daemon running on specified CPU core
+RUN_OPTIONS=""
+
+#
+# You can change system limits here (e.g. enable core dump file, stack size, etc)
+# Please consult /etc/rc.d/init.d/nams to get environment variables which can be used

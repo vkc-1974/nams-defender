@@ -1,0 +1,25 @@
+<defender>
+  <logger
+      id="defenderd"
+      type="file"
+      truncate="n"
+      clock="n"
+      local_time="y"
+      thread_id="y"
+      priority="INFO"
+      sh_mem_segment_name="defender-sh-mem-segment"
+      msg_length="1024"
+      queue_size="131072"
+      flush_period="500"
+      stop_signal="15"
+      cpu_afinity="parent-process-inherited">@DEFENDERD_LOG_DIR@/@DEFENDERD_PROG_NAME@.log</logger>
+  <sip-processor number="6" buffer_length="2048" buffer_pool_size="64" timeout="5000000" read_buffer="134217728">
+    <listener ipv4="127.1.1.11" port="11100" protocol="udp"/>
+    <listener ipv4="127.1.1.22" port="11200" protocol="udp"/>
+    <listener ipv4="127.1.1.33" port="11300" protocol="udp"/>
+    <listener ipv4="127.1.1.11" port="11100" protocol="tcp"/>
+    <listener ipv4="127.1.1.22" port="11200" protocol="tcp"/>
+    <listener ipv4="127.1.1.33" port="11300" protocol="tcp"/>
+  </sip-processor>
+  <db-connection>postgresql://user:secret@localhost/otherdb</db-connection>
+</defender>

@@ -1,0 +1,17 @@
+[Unit]
+Description=NAMS Defender Server daemon
+After=network.target
+
+[Service]
+Type=simple
+EnvironmentFile=-@DEFENDERD_ENV_FILE@
+ExecStart=@DEFENDERD@ --config @DEFENDERD_CFG_FILE@ --pid @DEFENDERD_PID_FILE@
+KillMode=process
+PIDFile=@DEFENDERD_PID_FILE@
+TimeoutStartSec=3
+TimeoutStopSec=5
+User=@DEFENDERD_UID@
+Group=@DEFENDERD_GID@
+
+[Install]
+WantedBy=multi-user.target

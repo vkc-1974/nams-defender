@@ -1,0 +1,220 @@
+#!/bin/bash
+#
+# @DEFENDERD_PROG_NAME@        Start up NAMS Defender service daemon
+#
+# chkconfig: 2345 55 25
+# description: NAMS Defender service
+#
+# processname: @DEFENDERD_PROG_NAME@
+# config: @DEFENDERD_CFG@
+# pidfile: @DEFENDERD_PID@
+
+### BEGIN INIT INFO
+# Provides: @DEFENDERD_PROG_NAME@
+# Required-Start: $local_fs $network $syslog
+# Required-Stop: $local_fs $syslog
+# Should-Start: $syslog
+# Should-Stop: $network $syslog
+# Default-Start: 2 3 4 5
+# Default-Stop: 0 1 6
+# Short-Description: Start up NAMS Defender service daemon
+# Description:       NAMS Defender service
+### END INIT INFO
+
+# Some functions to make the below more readable
+DEFENDERD="@DEFENDERD_APP@"
+DEFENDERD_CONFIG="@DEFENDERD_CFG@"
+DEFENDERD_PID_FILE="@DEFENDERD_PID@"
+DEFENDERD_PROGRAM_NAME="$(basename ${DEFENDERD})"
+DEFENDERD_PID_FILE_DIR="$(dirname ${DEFENDERD_PID_FILE})"
+DEFENDERD_START_TIMEOUT=5
+DEFENDERD_STOP_TIMEOUT=10
+
+DEFENDERD_USER_ACCOUNT="@DEFENDERD_USER_ACCOUNT@"
+DEFENDERD_MASK=0000
+RUN_DAEMON_HEAD="/bin/su -s /bin/sh -c"
+RUN_DAEMON_TAIL="${DEFENDERD_USER_ACCOUNT}"
+
+if [ -r "@DEFENDERD_EXTRA_OPTIONS_FILE@" ]; then
+    . "@DEFENDERD_EXTRA_OPTIONS_FILE@"
+fi
+
+if [ -f "@SYSCONFDIR@/rc.d/init.d/functions" ]; then
+    . "@SYSCONFDIR@/rc.d/init.d/functions"
+fi
+
+RETVAL=0
+
+runlevel=$(set -- $(runlevel); eval "echo \$$#" )
+
+SLEEP_NUMBER=2
+
+set_defenderd_umask ()
+{
+    umask ${DEFENDERD_MASK}
+}
+
+set_defenderd_limits ()
+{
+    local MODE="-S"
+
+    if [ `id -u` = 0 ]; then
+        MODE="-H"
+    fi
+
+    if [ -n "${DEFENDERD_MAX_CORE_FILE_SIZE}" ]; then
+        ulimit "${MODE}" -c ${DEFENDERD_MAX_CORE_FILE_SIZE}
+    fi
+
+    if [ -n "${DEFENDERD_MAX_PROCESS_DATA_SEGMENT_SIZE}" ]; then
+        ulimit "${MODE}" -d ${DEFENDERD_MAX_PROCESS_DATA_SEGMENT_SIZE}
+    fi
+
+    if [ -n "${DEFENDERD_MAX_FILE_SIZE}" ]; then
+        ulimit "${MODE}" -f ${DEFENDERD_MAX_FILE_SIZE}
+    fi
+    
+    if [ -n "${DEFENDERD_MAX_PENDING_SIGNAL_NUMBER}" ]; then
+        ulimit "${MODE}" -i ${DEFENDERD_MAX_PENDING_SIGNAL_NUMBER}
+    fi
+
+    if [ -n "${DEFENDERD_MAX_LOCKED_MEMORY_SIZE}" ]; then
+        ulimit "${MODE}" -l ${DEFENDERD_MAX_LOCKED_MEMORY_SIZE}
+    fi
+
+    if [ -n "${DEFENDERD_MAX_MEMORY_SIZE}" ]; then
+        ulimit "${MODE}" -m ${DEFENDERD_MAX_MEMORY_SIZE}
+    fi
+
+    if [ -n "${DEFENDERD_MAX_OPEN_FILES_NUMBER}" ]; then
+        ulimit "${MODE}" -n ${DEFENDERD_MAX_OPEN_FILES_NUMBER}
+    fi
+
+    if [ -n "${DEFENDERD_MAX_PIPE_SIZE}" ]; then
+        ulimit "${MODE}" -p ${DEFENDERD_MAX_PIPE_SIZE}
+    fi
+
+    if [ -n "${DEFENDERD_MAX_POSIX_QUEUE_MESSAGE_SIZE}" ]; then
+        ulimit "${MODE}" -q ${DEFENDERD_MAX_POSIX_QUEUE_MESSAGE_SIZE}
+    fi
+
+    if [ -n "${DEFENDERD_MAX_STACK_SIZE}" ]; then
+        ulimit "${MODE}" -s ${DEFENDERD_MAX_STACK_SIZE}
+    fi
+
+    if [ -n "${DEFENDERD_MAX_CPU_TIME}" ]; then
+        ulimit "${MODE}" -t ${DEFENDERD_MAX_CPU_TIME}
+    fi
+ 
+    if [ -n "${DEFENDERD_MAX_USER_PROCESSES_NUMBER}" ]; then
+        ulimit "${MODE}" -t ${DEFENDERD_MAX_USER_PROCESSES_NUMBER}
+    fi
+
+    if [ -n "${DEFENDERD_MAX_VIRTUAL_MEMORY_SIZE}" ]; then
+        ulimit "${MODE}" -v ${DEFENDERD_MAX_VIRTUAL_MEMORY_SIZE}
+    fi
+ 
+    if [ -n "${DEFENDERD_MAX_FILE_LOCKS_NUMBER}" ]; then
+        ulimit "${MODE}" -x ${DEFENDERD_MAX_FILE_LOCKS_NUMBER}
+    fi
+}
+
+run_defenderd ()
+{
+    set_defenderd_umask
+    set_defenderd_limits
+    ${RUN_OPTIONS} ${RUN_DAEMON_HEAD} "${1}" ${RUN_DAEMON_TAIL}
+}
+
+check_process()
+{
+    local PID_FILE="$1"
+
+    if [ -f "${PID_FILE}" ]; then
+        PID="`cat \"${PID_FILE}\" | grep -wE '^[[:digit:]]+$'`"
+        checkpid ${PID}
+        return $?
+    fi
+
+    return 1
+}
+
+start()
+{
+    [ -x "${DEFENDERD}" ] || exit 5
+    [ -f "${DEFENDERD_CONFIG}" ] || exit 6
+    [ -d "${DEFENDERD_PID_FILE_DIR}" ] || exit 7
+    echo -n $"Starting ${RUN_OPTIONS} ${DEFENDERD_PROGRAM_NAME}: "
+    CMD="'${DEFENDERD}' --pid '${DEFENDERD_PID_FILE}' --config '${DEFENDERD_CONFIG}' ${DEFENDERD_OPTIONS} ${OPTIONS}"
+    set_defenderd_umask
+    set_defenderd_limits
+    if run_defenderd "${CMD}"; then
+        sleep ${DEFENDERD_START_TIMEOUT}
+        check_process "${DEFENDERD_PID_FILE}" && success || failure
+    else
+        failure
+    fi
+    RETVAL=$?
+    echo
+    return $RETVAL
+}
+
+stop()
+{
+    echo -n $"Stopping $prog: "
+    killproc -p "${DEFENDERD_PID_FILE}" -d "${DEFENDERD_STOP_TIMEOUT}" "${DEFENDERD}"
+    RETVAL=$?
+    # if we are in halt or reboot runlevel kill all running sessions
+    # so the TCP connections are closed cleanly
+    if [ "x$runlevel" = x0 -o "x$runlevel" = x6 ] ; then
+        trap '' TERM
+        killall $prog 2>/dev/null
+        trap TERM
+    fi
+    [ $RETVAL -eq 0 ] && rm -f $lockfile
+    echo
+}
+
+restart() {
+    stop
+    start
+}
+
+force_reload() {
+    restart
+}
+
+rh_status() {
+    status -p "${DEFENDERD_PID_FILE}" "${DEFENDERD_PROGRAM_NAME}"
+}
+
+rh_status_q() {
+    rh_status >/dev/null 2>&1
+}
+
+case "$1" in
+    start)
+        rh_status_q && exit 0
+        start
+        ;;
+    stop)
+        if ! rh_status_q; then
+            exit 0
+        fi
+        stop
+        ;;
+    restart)
+        restart
+        ;;
+    status)
+        rh_status
+#        RETVAL=$?
+#        if [ $RETVAL -eq 3 -a -f $lockfile ] ; then
+#            RETVAL=2
+#        fi
+        ;;
+    *)
+        echo $"Usage: $0 {start|stop|restart|status}"
+        RETVAL=2
+esac
+exit $RETVAL
