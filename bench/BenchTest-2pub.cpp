@@ -54,7 +54,7 @@ public:
                 s_.c_str());
         boost::interprocess::shared_memory_object::remove(s_.c_str());
     }
-    
+
 private:
     std::string s_;
 };
@@ -69,15 +69,15 @@ void doIteration(Defender::Common::IForkedLoggerWrapper* pLogger,
                  const std::size_t msgNum,
                  const pid_t pid,
                  const tid_t tid) {
-    FORKED_LOG_EMERGT(*pLogger, tid, "EMERG message [%llu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_FATALT(*pLogger, tid, "FATAL message [%llu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_ALERTT(*pLogger, tid, "ALERT message [%llu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_CRITT(*pLogger, tid, "CRIT message [%llu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_ERRORT(*pLogger, tid, "ERROR message [%llu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_WARNT(*pLogger, tid, "WARN message [%llu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_NOTICET(*pLogger, tid, "NOTICE message [%llu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_INFOT(*pLogger, tid, "INFO message [%llu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_DEBUGT(*pLogger, tid, "DEBUG message [%llu] from [%d][%d]", msgNum, pid, tid);
+    FORKED_LOG_EMERGT(*pLogger, tid, "EMERG message [%lu] from [%d][%d]", msgNum, pid, tid);
+    FORKED_LOG_FATALT(*pLogger, tid, "FATAL message [%lu] from [%d][%d]", msgNum, pid, tid);
+    FORKED_LOG_ALERTT(*pLogger, tid, "ALERT message [%lu] from [%d][%d]", msgNum, pid, tid);
+    FORKED_LOG_CRITT(*pLogger, tid, "CRIT message [%lu] from [%d][%d]", msgNum, pid, tid);
+    FORKED_LOG_ERRORT(*pLogger, tid, "ERROR message [%lu] from [%d][%d]", msgNum, pid, tid);
+    FORKED_LOG_WARNT(*pLogger, tid, "WARN message [%lu] from [%d][%d]", msgNum, pid, tid);
+    FORKED_LOG_NOTICET(*pLogger, tid, "NOTICE message [%lu] from [%d][%d]", msgNum, pid, tid);
+    FORKED_LOG_INFOT(*pLogger, tid, "INFO message [%lu] from [%d][%d]", msgNum, pid, tid);
+    FORKED_LOG_DEBUGT(*pLogger, tid, "DEBUG message [%lu] from [%d][%d]", msgNum, pid, tid);
 }
 
 void doTests(Defender::Common::IForkedLoggerWrapper* pLogger,
@@ -93,7 +93,7 @@ void doTests(Defender::Common::IForkedLoggerWrapper* pLogger,
     }
 }
 
-}
+}  // namespace
 
 int main(const int argC, const char** argV) {
     namespace po = boost::program_options;
