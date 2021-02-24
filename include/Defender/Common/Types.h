@@ -52,6 +52,12 @@ toIntegral(E e) -> typename std::underlying_type<E>::type {
     return static_cast<typename std::underlying_type<E>::type>(e);
 }
 
+#ifndef __linux__
+#ifndef ETH_ALEN
+#define ETH_ALEN 6
+#endif  //  !ETH_ALEN
+#endif  //  __linux__
+
 //!
 //! @ingroup common
 //!

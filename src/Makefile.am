@@ -40,7 +40,8 @@ CXXFLAGS_COMMON = \
 	-I../include \
 	@BOOST_CPPFLAGS@
 LDFLAGS_COMMON = \
-	-lpthread -lrt
+	-lpthread \
+	@RT_LDFLAG@
 LDFLAGS_POSTGRESQL = \
 	@POSTGRESQL_LDFLAGS@ \
 	@POSTGRESQL_LIBS@

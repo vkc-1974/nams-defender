@@ -223,18 +223,23 @@ using tid_t = pid_t;
 //! @brief Get current thread ID (platform specific)
 //!
 inline tid_t getTid() {
-#if defined(__GLIBC__) && !defined(__UCLIBC__) && !defined(__MUSL__)
-//
-// NOTE: `gettid` routine appears in glibC 2.30
-//
-#if __GLIBC_MINOR__ < 30
-    return syscall(SYS_gettid);
+#ifdef __APPLE__
+    return syscall(SYS_thread_selfid);
 #else
+#if defined(__GLIBC__) && !defined(__UCLIBC__) && !defined(__MUSL__)
+    //
+    // NOTE: `gettid` routine appears in glibC 2.30
+    //
+#if __GLIBC_MINOR__ >= 30
     return gettid();
-#endif  // __GLIBC_MINOR__ > 30
+#else
+    return syscall(SYS_gettid);
+#endif  // __GLIBC_MINOR__ >= 30
+#else
+#error gettid() is not supported yet on given platform
 #endif  // __GLIBC__ && !__UCLIBC__ && !__MUSL__
+#endif  // __APPLE__
 }
-
 //!
 //! @ingroup common
 //!

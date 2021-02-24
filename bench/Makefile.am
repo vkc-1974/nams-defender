@@ -11,7 +11,8 @@ LDFLAGS_COMMON = \
 	@BOOST_PROGRAM_OPTIONS_LIB@ \
 	@BOOST_FILESYSTEM_LIB@ \
 	@BOOST_UNIT_TEST_FRAMEWORK_LIB@ \
-	-lrt -lpthread
+	-lpthread \
+	@RT_LDFLAG@
 
 CXXFLAGS_COMMON = \
 	-Wno-deprecated-declarations \

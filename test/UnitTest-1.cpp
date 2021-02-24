@@ -38,7 +38,7 @@ const std::size_t Capacity = 4 * 1024;
 const std::size_t Iterations = 128 * Capacity + 177;
 const std::size_t MaxAttempts = 102400 * 2;
 const std::size_t MaxSleepAttemps = 16;
-const std::size_t SleepPeriod = 15;
+const std::size_t SleepPeriod = 5;
 
 class Fixture {
 public:
@@ -63,7 +63,7 @@ consumer(Queue& q,
                 break;
             }
 
-            if (attempts-- == 0 && sleepAttepts--) {
+            if (--attempts == 0 && --sleepAttepts) {
                 BOOST_TEST_MESSAGE("WARN: "
                                    << "Unable to pop new item at ["
                                    << receivedCount
