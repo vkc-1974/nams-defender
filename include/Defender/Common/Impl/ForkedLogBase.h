@@ -361,7 +361,7 @@ protected:
         //! @return PID (process id) of Message Producer side
         //!
         pid_t getProducer() const {
-            return producerPId_.load(std::memory_order_acquire);
+            return producerPId_.load(std::memory_order_consume);
         }
 
         //!
@@ -379,7 +379,7 @@ protected:
         //! @return PID (process id) of Message Consumer side
         //!
         pid_t getConsumer() const {
-            return consumerPId_.load(std::memory_order_acquire);
+            return consumerPId_.load(std::memory_order_consume);
         }
 
         //!
@@ -1218,10 +1218,8 @@ public:
     //! @return old value of changed flag
     //!
     inline bool keepFlushProcessRunning(const bool flag = true) {
-        //
-        // NOTE:
-        bool oldValue = keepFlushProcessRunning_;
-        keepFlushProcessRunning_ = flag;
+        bool oldValue = flag;
+        std::swap(keepFlushProcessRunning_, oldValue);
         return oldValue;
     }
 
@@ -1952,7 +1950,7 @@ public:
         auto value = toIntegral(logPriority_.load(std::memory_order_relaxed));
         if (value < toIntegral(LogPriority::Debug)) {
             logPriority_.store(static_cast<LogPriority>(++value),
-                               std::memory_order_relaxed);
+                               std::memory_order_release);
         }
     }
 
@@ -1963,7 +1961,7 @@ public:
         auto value = toIntegral(logPriority_.load(std::memory_order_relaxed));
         if (value > toIntegral(LogPriority::Emerg)) {
             logPriority_.store(static_cast<LogPriority>(--value),
-                               std::memory_order_relaxed);
+                               std::memory_order_release);
         }
     }
 
@@ -1971,16 +1969,18 @@ public:
     //! @brief Activate PROD mode
     //!
     inline void turnLogFacilitiesIntoProdMode() {
-        logPriority_ = LogPriority::Error;
+        logPriority_.store(LogPriority::Error,
+                           std::memory_order_release);
         prodMode_.store(true,
-                        std::memory_order_relaxed);
+                        std::memory_order_release);
     }
 
     //!
     //! @brief Activate INFO mode
     //!
     inline void turnLogFacilitiesIntoInfoMode() {
-        logPriority_ = LogPriority::Info;
+        logPriority_.store(LogPriority::Info,
+                           std::memory_order_release);
     }
 
 protected:
@@ -2073,9 +2073,15 @@ protected:
             return this->checkBlockState(count);
         };
         auto completeLog = [=]() {
-            logInProgress_.store(false, std::memory_order_release);
+            bool state = true;
+            logInProgress_.compare_exchange_strong(state,
+                                                   false,
+                                                   std::memory_order_release);
         };
-        logInProgress_.store(true, std::memory_order_acquire);
+        bool state = false;
+        logInProgress_.compare_exchange_strong(state,
+                                               true,
+                                               std::memory_order_release);
         Defender::Common::CallAtReturn<> c(completeLog);
         if (func(maxAttemptNumber_) == false) {
             return;

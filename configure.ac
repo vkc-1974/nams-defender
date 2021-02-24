@@ -24,6 +24,7 @@ dnl
 dnl TBD: the line below should be uncommented once a decision to use
 dnl      PostgreSQL would be done
 dnl AX_LIB_POSTGRESQL()
+AC_CHECK_LIB([rt], [shm_open], [RT_LDFLAG=-lrt])
 AX_BOOST_BASE(1.69)
 AX_BOOST_ASIO()
 AX_BOOST_PROGRAM_OPTIONS()
@@ -95,6 +96,7 @@ DEFENDERD_LOG_DIR=${localstatedir}/log/nams/defenderd
 TOP_SRCDIR=${ac_abs_confdir}
 TOP_BUILDDIR=${ac_pwd}
 
+AC_SUBST([RT_LDFLAG], [$RT_LDFLAG])
 AC_SUBST([DEFENDERD_UID], [$DEFENDERD_UID])
 AC_SUBST([DEFENDERD_GID], [$DEFENDERD_GID])
 AC_SUBST([PROJECT_NAME], [$PROJECT_NAME])

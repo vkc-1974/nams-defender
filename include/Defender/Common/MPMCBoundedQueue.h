@@ -81,7 +81,10 @@ template <class Type> struct AlignedMPMCBQueueNode: public MPMCBQueueNode<Type> 
 //! @brief MPMC (Multy Producers - Multy Customers) Lock-Free Queue (#2)
 //!
 //! @details Orinal version is available here
-//!          https://github.com/mstump/queues/tree/master/include
+//!          https://github.com/mstump/queues/blob/master/include/mpmc-bounded-queue.hpp
+//!
+//!          **NOTE**: please consult original code to validate synchronization
+//!                    mode values not to affect queue performance characteristics
 //!
 //! @tparam Type data type to be managed by the queue
 //! @tparam Allocator allocator to allocate memory segment where queue is placed
@@ -139,7 +142,13 @@ public:
     //!
     //! @brief Constructor (use existing queue)
     //!
-    //! @param[in] allocator allacator used to manage queue elements
+    //! @details This quite strange constructor is used to get access to a
+    //!          MPMCBoundedQueue2 instance already created and placed
+    //!          in a (shared) memory segment; it means internal attributes
+    //!          should not be initialized and created instance is just
+    //!          mapped to existing one (new-in-place constructor)
+    //!
+    //! @param[in] allocator allocator used to manage queue elements
     //!
     inline MPMCBoundedQueue2(const AlignedMPMCBQueueNodeAllocator_t& allocator)
         : allocator_(allocator) {
@@ -168,10 +177,15 @@ public:
     //!         should be repeaed once again
     //!
     inline bool push(const Type_t& value) {
+        //
+        // headSeq_ only wraps at MAX(headSeq_) instead we use a mask to convert
+        // the sequence to an array index; this is why the ring buffer must be a
+        // size which is a power of 2; this also allows the sequence to double
+        // as a ticket/lock
         std::size_t headSeq = headSeq_.load(std::memory_order_relaxed);
 
         while (true) {
-            auto& node = reinterpret_cast<Node_t&>(queue_[headSeq_ & idxMask_]);
+            auto& node = reinterpret_cast<Node_t&>(queue_[headSeq & idxMask_]);
             std::size_t nodeSeq = node.seq_.load(std::memory_order_acquire);
 
             std::intptr_t dif = (std::intptr_t) nodeSeq - (std::intptr_t) headSeq;
@@ -208,7 +222,7 @@ public:
                 //
                 // Under normal circumstances this branch should never be taken;
                 // just extract current queue head sequence
-                headSeq = headSeq_.load(std::memory_order_release);
+                headSeq = headSeq_.load(std::memory_order_relaxed);
             }
         }
 
@@ -378,7 +392,10 @@ template <class Queue> std::size_t calculateQueueSize(const std::size_t capacity
 //! @brief MPMC (Multy Producers - Multy Customers) Lock-Free Queue (#1)
 //!
 //! @details Orinal version is available here
-//!          https://github.com/mstump/queues/tree/master/include
+//!          https://github.com/mstump/queues/blob/master/include/mpmc-bounded-queue.hpp
+//!
+//!          **NOTE**: please consult original code to validate synchronization
+//!                    mode values not to affect queue performance characteristics
 //!
 //! @tparam Type data type to be managed by the queue
 //! @tparam Size Queue size (should be the power of 2)
@@ -402,7 +419,7 @@ public:
         : headSeq_(0),
           tailSeq_(0),
           queue_(reinterpret_cast<Node_t*>(buffer_)) {
-        static_assert(!(Size == 0 && (Size & (~Size - 1) == Size)),
+        static_assert(Size != 0 && (~Size & 0x01) == 0x01,
                       "Size cannot be zero and must be the power of 2 up to 2^64 value!");
 
         for (std::size_t i = 0; i < MaxQueueSize; i++) {
@@ -431,7 +448,7 @@ public:
         std::size_t headSeq = headSeq_.load(std::memory_order_relaxed);
 
         while (true) {
-            Node_t& node = queue_[headSeq_ & IdxMask];
+            Node_t& node = queue_[headSeq & IdxMask];
             std::size_t nodeSeq = node.seq_.load(std::memory_order_acquire);
 
             std::intptr_t dif = (std::intptr_t) nodeSeq - (intptr_t) headSeq;

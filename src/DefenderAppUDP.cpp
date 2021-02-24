@@ -629,7 +629,7 @@ void DefenderApplication::udpPacketSendHandler(const UDPSocketSPtr_t udpSocket,
     // NOTE  IV: as UDP communication is not reliable it should not be blocking;
     //           thus we can just check if UDP socket is ready for writing and
     //           publish the response at once
-    if (cancelFlag->load(std::memory_order_relaxed) == true) {
+    if (cancelFlag->load(std::memory_order_consume) == true) {
         // clang-format off
         GL_FORKED_LOG_ERRORT(tid_,
                              "Time is out to send a response to [%s:%hu] peer side; "
@@ -722,7 +722,7 @@ void DefenderApplication::udpSendTimerHandler(const UDPSocketSPtr_t udpSocket,
         // clang-format on
     }
 
-    cancelFlag->store(true, std::memory_order_relaxed);
+    cancelFlag->store(true, std::memory_order_release);
 }
 
 void DefenderApplication::putMessage(const SIPRequestMessageSPtr_t& sipMsg,

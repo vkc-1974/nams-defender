@@ -420,12 +420,12 @@ BufferSPtr_t MemoryPoolUnit::reservePacketBufferSPtr() {
     GL_FORKED_LOG_DEBUGT(getTid(),
                          "%s: [%p]",
                          __FUNCTION__,
-                         p);
+                         static_cast<void*>(p));
     auto deleter = [&](BufferSPtr_t::element_type* p) {
         GL_FORKED_LOG_DEBUGT(getTid(),
                              "%s(deleter)(%p)",
                              __FUNCTION__,
-                             p);
+                             static_cast<void*>(p));
         packetBufferPool_.free(p);
     };
     return std::shared_ptr<BufferSPtr_t::element_type>(p, deleter);

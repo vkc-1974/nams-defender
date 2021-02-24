@@ -4,6 +4,7 @@
 #include "Defender/DefenderApp.h"
 #include <algorithm>
 #include <sstream>
+#include <inttypes.h>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -212,7 +213,7 @@ void DefenderApplication::doTCPReceive(const TCPSocketSPtr_t& ioSocket,
                          "to [%p][%lu] bytes length buffer [%lu:%lu:%lu]",
                          peerEndPoint->address().to_string().c_str(),
                          peerEndPoint->port(),
-                         buffer.get(),
+                         static_cast<void*>(buffer.get()),
                          bufferSize,
                          bufferOffset,
                          processedSize,
@@ -488,7 +489,7 @@ void DefenderApplication::publishResponse(const TCPSocketSPtr_t ioSocket,
     // Waiting for deadline timer expires (it means time period while a request
     // is received from the peer side)
     GL_FORKED_LOG_DEBUGT(tid_,
-                         "TCP send operation should be completed in [%lu] usecs",
+                         "TCP send operation should be completed in [%" PRId64 "] usecs",
                          appConfig_.listCfg_.requestProcessingTimeout_.total_microseconds());
     ioSocketTimer->expires_from_now(appConfig_.listCfg_.requestProcessingTimeout_);
     ioSocketTimer->async_wait(timerHandler);

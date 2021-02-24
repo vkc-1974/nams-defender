@@ -21,7 +21,7 @@ SIPProcessor::~SIPProcessor() {
 }
 
 ISIPProcessor::RunState SIPProcessor::getState() const {
-    return state_.load(std::memory_order_relaxed);
+    return state_.load(std::memory_order_consume);
 }
 
 void SIPProcessor::putMessage(const SIPRequestMessageSPtr_t& sipMsg,
@@ -81,7 +81,7 @@ void SIPProcessor::doStop() {
 }
 
 void SIPProcessor::beginIteration() {
-    state_.store(RunState::Processing, std::memory_order_acquire);
+    state_.store(RunState::Processing, std::memory_order_release);
 }
 
 void SIPProcessor::finalizeIteration() {

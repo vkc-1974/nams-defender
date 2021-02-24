@@ -15,6 +15,10 @@
 #include <errno.h>
 #include <sched.h>
 
+#ifndef __linux__
+#define cpu_set_t void
+#endif  // __linux__
+
 using namespace Defender;
 using namespace Defender::Common;
 
@@ -37,6 +41,7 @@ public:
         : pCPUSet_(nullptr),
           pParentCPUSet_(nullptr),
           cpuNumber_(std::thread::hardware_concurrency()) {
+#ifdef __linux__
         if ((pCPUSet_ = CPU_ALLOC(cpuNumber_)) == NULL ||
             (pParentCPUSet_ = CPU_ALLOC(cpuNumber_)) == NULL) {
             std::ostringstream os;
@@ -95,9 +100,13 @@ public:
         //         "[INFO][%s]: child process/thread CPU affinity: [%#lx]\n",
         //         __FUNCTION__,
         //         *((uint64_t*)pCPUSet_));
+#else
+        GL_FORKED_LOG_THROW(std::runtime_error("Not supported yet on given platform"));
+#endif  //  __linux__
     }
 
     virtual ~AnyApartParentProcessCPUAffinityPolicyUnit() {
+#ifdef __linux__
         if (pCPUSet_) {
             CPU_FREE(pCPUSet_);
         }
@@ -105,9 +114,11 @@ public:
         if (pParentCPUSet_) {
             CPU_FREE(pParentCPUSet_);
         }
+#endif  //  __linux__
     }
 
     virtual void operator()() override {
+#ifdef __linux__
         if (pCPUSet_) {
             if (sched_setaffinity(getTid(), CPU_ALLOC_SIZE(cpuNumber_), pCPUSet_)) {
                 std::ostringstream os;
@@ -127,6 +138,9 @@ public:
                 GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
             }
         }
+#else
+        GL_FORKED_LOG_THROW(std::runtime_error("Not supported yet on given platform"));
+#endif  //  __linux__
     }
 
 private:
@@ -142,6 +156,7 @@ public:
     SetProcessCPUAffinityPolicyUnit(const CPUSet_t& cpus)
         : pCPUSet_(nullptr),
           cpuNumber_(std::thread::hardware_concurrency()) {
+#ifdef __linux__
         if ((pCPUSet_ = CPU_ALLOC(cpuNumber_)) == NULL) {
             std::ostringstream os;
             os << "Unable to initialize CPU set unit due to occurred error ["
@@ -158,15 +173,21 @@ public:
         //         "[INFO][%s]: child thread CPU affinity: [%#lx]\n",
         //         __FUNCTION__,
         //         *((uint64_t*)pCPUSet_));
+#else
+        GL_FORKED_LOG_THROW(std::runtime_error("Not supported yet on given platform"));
+#endif  //  __linux__
     }
 
     virtual ~SetProcessCPUAffinityPolicyUnit() {
+#ifdef __linux__
         if (pCPUSet_) {
             CPU_FREE(pCPUSet_);
         }
+#endif  //  __linux__
     }
 
     virtual void operator()() override {
+#ifdef __linux__
         if (pCPUSet_) {
             if (sched_setaffinity(getTid(), CPU_ALLOC_SIZE(cpuNumber_), pCPUSet_)) {
                 std::ostringstream os;
@@ -184,6 +205,9 @@ public:
                 GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
             }
         }
+#else
+        GL_FORKED_LOG_THROW(std::runtime_error("Not supported yet on given platform"));
+#endif  //  __linux__
     }
 
 private:
@@ -238,25 +262,25 @@ Stopable::Stopable()
 }
 
 void Stopable::start() {
-    stopped_.store(false, std::memory_order_relaxed);
-    stopCompleted_.store(false, std::memory_order_relaxed);
+    stopped_.store(false, std::memory_order_release);
+    stopCompleted_.store(false, std::memory_order_release);
 }
 
 void Stopable::stop() {
-    stopped_.store(true, std::memory_order_relaxed);
-    stopCompleted_.store(false, std::memory_order_relaxed);
+    stopped_.store(true, std::memory_order_release);
+    stopCompleted_.store(false, std::memory_order_release);
 }
 
 void Stopable::stopCompleted() {
-    stopCompleted_.store(true, std::memory_order_relaxed);
+    stopCompleted_.store(true, std::memory_order_release);
 }
 
 bool Stopable::isRunning() const {
-    return !stopped_.load(std::memory_order_relaxed);
+    return !stopped_.load(std::memory_order_consume);
 }
 
 bool Stopable::isStopped() const {
-    return stopCompleted_.load(std::memory_order_relaxed);
+    return stopCompleted_.load(std::memory_order_consume);
 }
 
 pid_t doubleFork(const bool doChDir, const bool doCloseStdStreams) {
