@@ -2,7 +2,14 @@ noinst_PROGRAMS = \
 	bench-test-1 \
 	bench-test-2 \
 	bench-test-1pub \
-	bench-test-2pub
+	bench-test-2pub \
+	bench-test-spdlog
+
+dist_noinst_SCRIPTS = \
+	run.sh
+
+dist_noinst_HEADERS = \
+	BenchTest.h
 
 LDFLAGS_COMMON = \
 	../src/libdefender.la \
@@ -10,12 +17,10 @@ LDFLAGS_COMMON = \
 	@BOOST_ASIO_LIB@ \
 	@BOOST_PROGRAM_OPTIONS_LIB@ \
 	@BOOST_FILESYSTEM_LIB@ \
-	@BOOST_UNIT_TEST_FRAMEWORK_LIB@ \
 	-lpthread \
 	@RT_LDFLAG@
 
 CXXFLAGS_COMMON = \
-	-Wno-deprecated-declarations \
 	-I${top_srcdir}/include \
 	-I../include \
 	@BOOST_CPPFLAGS@
@@ -23,6 +28,21 @@ CXXFLAGS_COMMON = \
 DEPENDENCIES_COMMON = \
 	../src/libdefender.la \
 	Makefile
+
+LDFLAGS_SPDLOG = \
+	../src/libdefender.la \
+	@BOOST_LDFLAGS@ \
+	@BOOST_ASIO_LIB@ \
+	@BOOST_PROGRAM_OPTIONS_LIB@ \
+	@BOOST_FILESYSTEM_LIB@ \
+	-lpthread \
+	$(shell pkg-config  spdlog --libs)
+
+CXXFLAGS_SPDLOG = \
+	-I${top_srcdir}/include \
+	-I../include \
+	@BOOST_CPPFLAGS@ \
+	$(shell pkg-config  spdlog --cflags)
 
 bench_test_1_SOURCES = \
 	BenchTest-1.cpp
@@ -72,7 +92,19 @@ bench_test_2pub_LDFLAGS = \
 bench_test_2pub_DEPENDENCIES = \
 	${DEPENDENCIES_COMMON}
 
-.INTERMEDIATE: test-1 test-2 test-1pub test-2pub
+bench_test_spdlog_SOURCES = \
+	BenchTest-spdlog.cpp
+
+bench_test_spdlog_CXXFLAGS = \
+	${CXXFLAGS_SPDLOG}
+
+bench_test_spdlog_LDFLAGS = \
+	${LDFLAGS_SPDLOG}
+
+bench_test_spdlog_DEPENDENCIES = \
+	${DEPENDENCIES_COMMON}
+
+.INTERMEDIATE: test-1 test-2 test-1pub test-2pub test-spdlog
 
 test-%: ./bench-test-% Makefile
 	./bench-$@

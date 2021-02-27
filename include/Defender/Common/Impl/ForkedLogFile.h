@@ -88,6 +88,9 @@ public:
     //! @brief Destructor
     //!
     virtual ~ForkedLoggerMessageFileConsumer() override {
+#ifdef HAVE_SYNCFS
+        syncfs(fileno(file_));
+#endif  // HAVE_SYNCFS
         std::fclose(file_);
     }
 

@@ -25,6 +25,8 @@ dnl TBD: the line below should be uncommented once a decision to use
 dnl      PostgreSQL would be done
 dnl AX_LIB_POSTGRESQL()
 AC_CHECK_LIB([rt], [shm_open], [RT_LDFLAG=-lrt])
+AC_CHECK_FUNC([syncfs], [AC_DEFINE([HAVE_SYNCFS], [1],
+                                   [Define if syncfs exists])])
 AX_BOOST_BASE(1.69)
 AX_BOOST_ASIO()
 AX_BOOST_PROGRAM_OPTIONS()

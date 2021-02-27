@@ -2,95 +2,55 @@
 // Author	:Victor Kovalevich
 // Created	:Tue Feb 23 13:28:21 2021
 #include "Defender/Common/ForkedLog.h"
+#include "BenchTest.h"
 #include <boost/program_options.hpp>
 #include <boost/exception/diagnostic_information.hpp>
-#include <chrono>
-#include <algorithm>
-#include <iostream>
-#include <boost/filesystem.hpp>
 
 using namespace Defender;
 using namespace Defender::Common;
+using namespace BenchTest;
 
 namespace {
 const std::size_t Iterations = 10;
 const std::size_t Threads = 1;
 const std::size_t QueueSize = 8 * 1024;
+const boost::filesystem::path DestinationDir(".");
 
 const std::string sharedMemorySegmentNamePrefix = "bench-test-shared-memory-segment-";
 const std::string sharedMemorySegmentName = sharedMemorySegmentNamePrefix + boost::lexical_cast<std::string>(getpid());
-const std::string logSource = "bench-test-2";
-const std::string logFileName = "/tmp/forked-logger-bench-test.2.log";
+const std::string logSource = "bench-test-flog-2";
+
+const std::string logFileName = "forked-logger-bench-test.2.log";
 
 const int StopSignal = SIGTERM;
 const std::string hostname = "localhost";
 
-using FileLogger_t = Defender::Common::ForkedFileLogger<1024>;
+using FileLogger_t = Defender::Common::ForkedFileLogger<128 /*1024*/>;
 using FileLoggerPtr_t = FileLogger_t*;
 using FileLoggerUPtr_t = std::unique_ptr<FileLogger_t>;
 
-using Duration_t = std::chrono::high_resolution_clock::duration;
-using DurationVector_t = std::vector<Duration_t>;
-using ResultDurationVector_t = std::vector<DurationVector_t>;
-using ThreadVector_t = std::vector<std::thread>;
-
-class CleanUpShMemSegment {
-public:
-    inline CleanUpShMemSegment(const std::string& s)
-        : s_(s) {
-        fprintf(stderr,
-                "%s[%d]: remove(%s)\n",
-                __FUNCTION__,
-                getpid(),
-                s_.c_str());
-        boost::interprocess::shared_memory_object::remove(s_.c_str());
-    }
-
-    inline ~CleanUpShMemSegment() {
-        fprintf(stderr,
-                "%s[%d]: remove(%s)\n",
-                __FUNCTION__,
-                getpid(),
-                s_.c_str());
-        boost::interprocess::shared_memory_object::remove(s_.c_str());
-    }
-
-private:
-    std::string s_;
-};
-
-using CleanUpShMemSegmentUPtr_t = std::unique_ptr<CleanUpShMemSegment>;
-
 //
 // Number of FORKED_LOG_xxx operations invioked in the test
-const std::size_t magicNumber = 9;
+const std::size_t MagicNumber = 9 * 2;
 
-void doIteration(Defender::Common::IForkedLoggerWrapper* pLogger,
-                 const std::size_t msgNum,
-                 const pid_t pid,
-                 const tid_t tid) {
-    FORKED_LOG_EMERGT(*pLogger, tid, "EMERG message [%lu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_FATALT(*pLogger, tid, "FATAL message [%lu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_ALERTT(*pLogger, tid, "ALERT message [%lu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_CRITT(*pLogger, tid, "CRIT message [%lu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_ERRORT(*pLogger, tid, "ERROR message [%lu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_WARNT(*pLogger, tid, "WARN message [%lu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_NOTICET(*pLogger, tid, "NOTICE message [%lu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_INFOT(*pLogger, tid, "INFO message [%lu] from [%d][%d]", msgNum, pid, tid);
-    FORKED_LOG_DEBUGT(*pLogger, tid, "DEBUG message [%lu] from [%d][%d]", msgNum, pid, tid);
-}
+std::size_t doIteration(Defender::Common::IForkedLoggerWrapper* pLogger,
+                        const std::size_t msgNum,
+                        const pid_t pid,
+                        const tid_t tid) {
+    std::size_t i = 2;
+    do {
+        FORKED_LOG_EMERGT(*pLogger, tid, "EMERG message [%lu] from [%d][%d]", msgNum, pid, tid);
+        FORKED_LOG_FATALT(*pLogger, tid, "FATAL message [%lu] from [%d][%d]", msgNum, pid, tid);
+        FORKED_LOG_ALERTT(*pLogger, tid, "ALERT message [%lu] from [%d][%d]", msgNum, pid, tid);
+        FORKED_LOG_CRITT(*pLogger, tid, "CRIT message [%lu] from [%d][%d]", msgNum, pid, tid);
+        FORKED_LOG_ERRORT(*pLogger, tid, "ERROR message [%lu] from [%d][%d]", msgNum, pid, tid);
+        FORKED_LOG_WARNT(*pLogger, tid, "WARN message [%lu] from [%d][%d]", msgNum, pid, tid);
+        FORKED_LOG_NOTICET(*pLogger, tid, "NOTICE message [%lu] from [%d][%d]", msgNum, pid, tid);
+        FORKED_LOG_INFOT(*pLogger, tid, "INFO message [%lu] from [%d][%d]", msgNum, pid, tid);
+        FORKED_LOG_DEBUGT(*pLogger, tid, "DEBUG message [%lu] from [%d][%d]", msgNum, pid, tid);
+    } while (--i > 0);
 
-void doTests(Defender::Common::IForkedLoggerWrapper* pLogger,
-             const std::size_t iNumber,
-             DurationVector_t* ts) {
-    pid_t pid = getpid();
-    tid_t tid = getTid();
-    for (size_t i = 0; i < iNumber; i++) {
-        auto begin = std::chrono::high_resolution_clock::now();
-        doIteration(pLogger, i, pid, tid);
-        auto end = std::chrono::high_resolution_clock::now();
-        (*ts)[i] = (end - begin) / magicNumber;
-    }
+    return MagicNumber;
 }
 
 }  // namespace
@@ -105,6 +65,7 @@ int main(const int argC, const char** argV) {
         std::size_t iNumber = 0;
         std::size_t tNumber = 0;
         std::size_t qSize = 0;
+        boost::filesystem::path dDir = "./";
         po::options_description options("Forked Logger test application options");
 
         // clang-format off
@@ -116,7 +77,9 @@ int main(const int argC, const char** argV) {
             ("threads,t",
              po::value<std::size_t>(&tNumber)->default_value(Threads))
             ("queue,q",
-             po::value<std::size_t>(&qSize)->default_value(QueueSize));
+             po::value<std::size_t>(&qSize)->default_value(QueueSize))
+            ("dir,d",
+             po::value<boost::filesystem::path>(&dDir)->default_value(DestinationDir));
 
         po::store(po::parse_command_line(argC, argV, options), vm);
         po::notify(vm);
@@ -125,18 +88,11 @@ int main(const int argC, const char** argV) {
             return DISPLAY_HELP;
         }
 
-        DurationVector_t med;
-        ResultDurationVector_t tts(tNumber);
+        ResultDurationVector_t tts;
         ThreadVector_t threads;
 
-        for_each(tts.begin(),
-                 tts.end(),
-                 [&](ResultDurationVector_t::value_type& ts) {
-                     for (std::size_t i = 0; i < iNumber; i++) {
-                         ts.emplace_back(std::chrono::nanoseconds(0));
-                     }
-                 });
-
+        init(tts, iNumber, tNumber);
+        
         LogOptions logOptions;
         logOptions.set<LogOptions::OptionEnum::OptionHumanReadableTimestamp>();
         logOptions.set<LogOptions::OptionEnum::OptionFileTruncate>();
@@ -144,25 +100,35 @@ int main(const int argC, const char** argV) {
         logOptions.set<LogOptions::OptionEnum::OptionFile>();
         logOptions.set<LogOptions::OptionEnum::OptionThreadID>();
 
-        const pid_t pid = getpid();
-        const tid_t tid = getTid();
-
         LogTraits logTraits(logSource, LogPriority::Debug, logOptions);
         ForkedLogTraits forkedLogTraits(hostname, sharedMemorySegmentName);
 
         forkedLogTraits.messageQueueSize_ = qSize;
+        forkedLogTraits.maxAttemptNumber_ = 1024 * 32;
+        forkedLogTraits.flushPeriod_ = boost::posix_time::seconds(1) / (MagicNumber * tNumber);
         // forkedLogTraits.flushPeriod_ = boost::posix_time::seconds(1);
 
-        cleanForkedLoggerEnv(forkedLogTraits);
+        printf("forkedLogTraits.flushPeriod_: [%" PRId64 "] usec\n",
+               forkedLogTraits.flushPeriod_.total_microseconds());
 
-        IForkedLoggerWrapperSPtr_t pLogger = buildForkedLoggerWrapper(logFileName,
+        cleanForkedLoggerEnv(forkedLogTraits);
+        const auto logFile = dDir / logFileName;
+
+        IForkedLoggerWrapperSPtr_t pLogger = buildForkedLoggerWrapper(logFile.c_str(),
                                                                       logTraits,
                                                                       forkedLogTraits);
+        Defender::Common::IForkedLoggerWrapper*  pL = pLogger.get();
         for (std::size_t i = 0; i < tNumber; i++) {
-            DurationVector_t * pTs = &tts[i];
-            Defender::Common::IForkedLoggerWrapper*  pL = pLogger.get();
+            ResultDurationData * pTs = &tts[i];
             threads.push_back(std::thread([=]() {
-                doTests(pL, iNumber, pTs);
+                doTests(doIteration,
+                        pL,
+                        MagicNumber,
+                        iNumber,
+                        tNumber,
+                        qSize,
+                        forkedLogTraits.flushPeriod_,
+                        pTs);
             }));
         }
 
@@ -172,56 +138,11 @@ int main(const int argC, const char** argV) {
             threads.erase(threads.begin());
         }
 
-        Duration_t minD = *(tts.cbegin()->cbegin());
-        Duration_t maxD = *(tts.cbegin()->crbegin());
-        Duration_t averageD = std::chrono::nanoseconds(0);
-        Duration_t medianD;
+        processStatistics(tts, MagicNumber, iNumber, tNumber, qSize, logFile);
 
-        std::for_each(tts.begin(),
-                      tts.end(),
-                      [&](ResultDurationVector_t::value_type& ts) {
-                          std::sort(ts.begin(), ts.end());
-                          if (minD > *(ts.begin())) {
-                              minD = *(ts.begin());
-                          }
-                          if (maxD < *(ts.crbegin())) {
-                              maxD = *(ts.crbegin());
-                          }
-                          std::for_each(ts.cbegin(),
-                                        ts.cend(),
-                                        [&](const DurationVector_t::value_type& d) {
-                                            averageD += d;
-                                        });
-                          Duration_t medianD;
-                          if (ts.size() % 2) {
-                              medianD = ts[ts.size() / 2];
-                          } else {
-                              medianD = (ts[ts.size() / 2] + ts[ts.size() / 2 - 1]) / 2;
-                          }
-                          med.push_back(medianD);
-                      });
+        pLogger.reset();
 
-        std::sort(med.begin(), med.end());
-
-        if (med.size() % 2) {
-            medianD = med[med.size() / 2];
-        } else {
-            medianD = (med[med.size() / 2] + med[med.size() / 2 - 1]) / 2;
-        }
-
-        averageD /= (tNumber * iNumber);
-
-        const auto minVal = std::chrono::duration_cast<std::chrono::nanoseconds>(minD).count();
-        const auto maxVal = std::chrono::duration_cast<std::chrono::nanoseconds>(maxD).count();
-        const auto averageVal = std::chrono::duration_cast<std::chrono::nanoseconds>(averageD).count();
-        const auto medianVal = std::chrono::duration_cast<std::chrono::nanoseconds>(medianD).count();
-        
-        std::cout << "   Threads: [" << tNumber << "]" << std::endl;
-        std::cout << "Iterations: [" << iNumber << "]" << std::endl;
-        std::cout << "       Min: [" << minVal << "]" << std::endl;
-        std::cout << "       Max: [" << maxVal << "]" << std::endl;
-        std::cout << "   Average: [" << averageVal << "]" << std::endl;
-        std::cout << "    Median: [" << medianVal << "]" << std::endl;
+        cleanForkedLoggerEnv(forkedLogTraits);
     } catch (const std::exception& excp) {
         fprintf(stderr,
                 "ERROR: STD exception due to occurred issue [%s] has been just caught, stop running\n",
