@@ -176,6 +176,7 @@ ITimestampRepresentationUnitSPtr_t buildTimestampRepresentationUnit(const Defend
 template <std::size_t MessageLength> class MessagePipeBase {
 public:
     using Message_t = char[MessageLength];
+    using CheckAttemptStateFunc_t = std::function<bool(const std::size_t)>;
 
     //!
     //! @brief Max length of a message
@@ -570,7 +571,7 @@ protected:
     using MessagePipeBase_t = MessagePipeBase<MessageLength>;
     using MessageBody_t = typename MessagePipeBase_t::MessageBody_t;
     using Index_t = typename MessagePipeBase_t::Index_t;
-    using CheckBlockStateFunc_t = std::function<bool(const std::size_t)>;
+    using CheckAttemptStateFunc_t = typename MessagePipeBase_t::CheckAttemptStateFunc_t;
 
     //!
     //! @brief Constructor
@@ -626,33 +627,32 @@ protected:
     //! @brief Reserve a message body (to be populated by posted message)
     //!
     //! @param[out] msg reserved message body instance
-    //! @param[in] func valiation functor called to get known if another attempt
-    //!                 to reserve a message body instance should be done (it
-    //!                 returns `true` to go on or `false` to stop trying)
+    //! @param[in] func validation functor called to get known if another
+    //!                 attempt to reserve a message body instance can be done
+    //!                 (it returns `true` to go on or `false` to stop trying)
     //! @return `true` if operation has completed successfully or `false` if
     //!         operation has failed (calling routine should re-try to reserve
     //!         another message body instance itself)
     //!
     bool reserveMessage(MessageBody_t*& msg,
-                        const CheckBlockStateFunc_t& func) {
+                        const CheckAttemptStateFunc_t& func) {
         assert(this->segmentData_ != nullptr);
         Index_t idx;
         std::size_t attemptCount = 0;
-        if (func(attemptCount)) {
-            do {
-                if (this->segmentData_->freeBufferIndexCollector_.pop(idx)) {
-                    // if (this->segmentData_->msgBuffers_[idx].msgIdx_!=idx) {
-                    //     fprintf(stderr,
-                    //             "[%s][Error]: segmentData_->msgBuffers_[%lu].msgIdx_==[%lu]\n",
-                    //             __FUNCTION__,
-                    //             idx,
-                    //             this->segmentData_->msgBuffers_[idx].msgIdx_);
-                    // }
-                    assert(reinterpret_cast<MessageBody_t&>(this->segmentData_->msgBuffers_[idx]).msgIdx_ == idx);
-                    msg = reinterpret_cast<MessageBody_t*>(&this->segmentData_->msgBuffers_[idx]);
-                    return true;
-                }
-            } while (func(++attemptCount));
+        while (func(attemptCount)) {
+            if (this->segmentData_->freeBufferIndexCollector_.pop(idx)) {
+                // if (this->segmentData_->msgBuffers_[idx].msgIdx_!=idx) {
+                //     fprintf(stderr,
+                //             "[%s][Error]: segmentData_->msgBuffers_[%lu].msgIdx_==[%lu]\n",
+                //             __FUNCTION__,
+                //             idx,
+                //             this->segmentData_->msgBuffers_[idx].msgIdx_);
+                // }
+                assert(reinterpret_cast<MessageBody_t&>(this->segmentData_->msgBuffers_[idx]).msgIdx_ == idx);
+                msg = reinterpret_cast<MessageBody_t*>(&this->segmentData_->msgBuffers_[idx]);
+                return true;
+            }
+            attemptCount++;
         }
         return false;
     }
@@ -694,7 +694,7 @@ protected:
     //!         another message body instance itself)
     //!
     bool pushMessage(const MessageBody_t& msg,
-                     const CheckBlockStateFunc_t& func) {
+                     const CheckAttemptStateFunc_t& func) {
         assert(this->segmentData_ != nullptr);
         assert(this->segmentData_->capacity_ > msg.msgIdx_);
         std::size_t attemtCount = 0;
@@ -702,12 +702,11 @@ protected:
         //         "%s: %d\n",
         //         __FUNCTION__,
         //         msg.tid_);
-        if (func(attemtCount)) {
-            do {
-                if (this->segmentData_->populatedBufferIndexCollector_.push(msg.msgIdx_)) {
-                    return true;
-                }
-            } while (func(++attemtCount));
+        while (func(attemtCount)) {
+            if (this->segmentData_->populatedBufferIndexCollector_.push(msg.msgIdx_)) {
+                return true;
+            }
+            attemtCount++;
         }
         return false;
     }
@@ -728,6 +727,7 @@ public:
     using MessageBody_t = typename MessagePipeBase_t::MessageBody_t;
     using Message_t = typename MessagePipeBase_t::Message_t;
     using Index_t = typename MessagePipeBase_t::Index_t;
+    using CheckAttemptStateFunc_t = typename MessagePipeBase_t::CheckAttemptStateFunc_t;
 
     //!
     //! @brief Max length of a message
@@ -805,6 +805,38 @@ public:
     }
 
     //!
+    //! @brief Get a posted message
+    //!
+    //! @details Discussed message is reserved and posted by using of following
+    //!          routines:
+    //!          * @ref ForkedMessagePipeProducer::reserveMessage
+    //!          * @ref ForkedMessagePipeProducer::pushMessage
+    //!
+    //! @param[out] msg extracted from interprocess queue  message body instance
+    //! @param[in] func validation functor called to get known if another
+    //!                 attempt to extract a message body instance can be done
+    //!                 (it returns `true` to go on or `false` to stop trying)
+    //! @return `true` if operation has completed successfully or `false` if
+    //!         operation has failed (calling routine should re-try to reserve
+    //!         another message body instance itself)
+    //!
+    bool getMessage(MessageBody_t*& msg,
+                    const CheckAttemptStateFunc_t& func) {
+        assert(this->segmentData_ != nullptr);
+        Index_t idx;
+        std::size_t attemptCount = 0;
+        while (func(attemptCount)) {
+            if (this->segmentData_->populatedBufferIndexCollector_.pop(idx)) {
+                assert(reinterpret_cast<MessageBody_t&>(this->segmentData_->msgBuffers_[idx]).msgIdx_ == idx);
+                msg = reinterpret_cast<MessageBody_t*>(&this->segmentData_->msgBuffers_[idx]);
+                return true;
+            }
+            attemptCount++;
+        }
+        return false;
+    }
+
+    //!
     //! @brief Release a message (usually after message content flushing is over)
     //!
     //! @param[in] msg message body instance to be released
@@ -826,6 +858,32 @@ public:
             }
         } while (block);
 
+        return false;
+    }
+
+    //!
+    //! @brief Release a message (usually after message content flushing is over)
+    //!
+    //! @param[in] msg message body instance to be released
+    //! @param[in] func validation functor called to get known if another
+    //!                 attempt to release a message body instance can be done
+    //!                 (it returns `true` to go on or `false` to stop trying)
+    //!
+    //! @return `true` if operation has completed successfully or `false` if
+    //!         operation has failed (calling routine should re-try to reserve
+    //!         another message body instance itself)
+    //!
+    bool releaseMessage(const MessageBody_t& msg,
+                        const CheckAttemptStateFunc_t& func) {
+        assert(this->segmentData_ != nullptr);
+        assert(this->segmentData_->capacity_ > msg.msgIdx_);
+        std::size_t attemptCount = 0;
+        while (func(attemptCount)) {
+            if (this->segmentData_->freeBufferIndexCollector_.push(msg.msgIdx_)) {
+                return true;
+            }
+            attemptCount++;
+        }
         return false;
     }
 };
@@ -874,6 +932,7 @@ public:
         flushTimer_.async_wait([=](const boost::system::error_code& ec) { this->flushTimerHandler(ec); });
         signal_.async_wait([=](const boost::system::error_code& ec,
                                const int signalNumber) { this->stopSignalHandler(ec, signalNumber); });
+        ioService_.post([=]() { flushTimerHandlerAction(); });
     }
 
 protected:
@@ -891,6 +950,7 @@ protected:
                                 const ITimestampRepresentationUnitSPtr_t timestampRepresentationUnit) try
         : ForkedMessagePipeConsumer_t(logTraits.options_,
                                       forkedLogTraits.sharedMemorySegmentName_),
+          ioService_(ioService),
           logSource_(logTraits.logSource_),
           hostName_(forkedLogTraits.hostName_),
           flushTimer_(ioService),
@@ -976,7 +1036,7 @@ protected:
             // Check if parent process keeps still running
             if (hasStopped_) {
                 flushFinalMessage(producer);
-            } else if (!parentIsAlive()) {
+            } else if (!producerProcessIsAlive()) {
                 flushParentExitedMessage(producer);
                 clearHandlers();
             }
@@ -994,7 +1054,7 @@ protected:
     //!
     //! @return `true` if Message Producer process is in alive state
     //!
-    inline bool parentIsAlive() const {
+    inline bool producerProcessIsAlive() const {
         const pid_t pid = this->segmentData_->getProducer();
         if (pid == -1) {
             return true;
@@ -1014,18 +1074,25 @@ protected:
             return;
         }
 
+        flushTimerHandlerAction();
+    }
+
+    //!
+    //! @brief Timer callback activity
+    //!
+    void flushTimerHandlerAction() {
         pid_t producer = this->segmentData_->getProducer();
 
-        if (producer == -1) {
-            if (hasStopped_ == false) {
-                flushTimer_.expires_from_now(flushPeriod_);
-                flushTimer_.async_wait([=](const boost::system::error_code& ec) { this->flushTimerHandler(ec); });
-            }
-        }
+        // if (producer == -1) {
+        //     if (hasStopped_ == false) {
+        //         flushTimer_.expires_from_now(flushPeriod_);
+        //         flushTimer_.async_wait([=](const boost::system::error_code& ec) { this->flushTimerHandler(ec); });
+        //     }
+        // }
 
         doFlushing(producer);
 
-        if (parentIsAlive() && hasStopped_ == false) {
+        if (producerProcessIsAlive() && hasStopped_ == false) {
             flushTimer_.expires_from_now(flushPeriod_);
             flushTimer_.async_wait([=](const boost::system::error_code& ec) { this->flushTimerHandler(ec); });
         } else {
@@ -1064,6 +1131,11 @@ protected:
         flushTimer_.cancel();
         signal_.cancel();
     }
+
+    //!
+    //! Boost ASIO context
+    //!
+    boost::asio::io_service& ioService_;
 
     //!
     //! Log source option (put into resulting diagnostic message)
@@ -1218,9 +1290,22 @@ public:
     //! @return old value of changed flag
     //!
     inline bool keepFlushProcessRunning(const bool flag = true) {
-        bool oldValue = flag;
-        std::swap(keepFlushProcessRunning_, oldValue);
-        return oldValue;
+        return keepFlushProcessRunning_.exchange(flag, std::memory_order_acq_rel);
+    }
+
+    //!
+    //! @brief Allows to get known if logger has switched into `silent` mode
+    //!
+    //! @details `silent` mode means the logger has into a severe issie (e.g.
+    //!          consume process has stopped unexpectedly) and it cannot
+    //!          publish any diagnstic message as it is facing to get into the
+    //!          deadlock and affect calling program
+    //!
+    //! @return `true` if logger is running in silent mode (`false` means it is
+    //!          running properly)
+    //!
+    inline bool silent() {
+        return silentMode_.load(std::memory_order_consume);
     }
 
     //!
@@ -2019,22 +2104,34 @@ protected:
           maxAttemptNumber_(forkedLogTraits.maxAttemptNumber_),
           logInProgress_(false),
           addedSignalHandlerLoggedMessage_(false),
-          keepFlushProcessRunning_(false) {
+          keepFlushProcessRunning_(false),
+          silentMode_(false) {
         this->segmentData_->resetProducer(getpid());
     }
 
     //!
-    //! @brief Check if an operation can go on as the number of attempts has not
-    //!        expired yet
+    //! @brief Check if an operation can go on
+    //!
+    //! @detail As total number of attepts to put a message index of populated
+    //!         message into appropriate queue is unknown we can just stop
+    //!         trying if `consumer` process is not available (due to any
+    //!         reasons); thus this routine returns `true` even attempt number
+    //!         has exhausted
     //!
     //! @param[in] iterationCount iteration number
     //!
     //! @return `true` if calling routine can go on doing
     //!
-    bool checkBlockState(const std::size_t iterationCount) {
+    bool checkAttemptState(const std::size_t iterationCount) {
         if (iterationCount < maxAttemptNumber_) {
             return true;
         }
+        if (silent()) {
+            return false;
+        }
+        //
+        // Due to performance reasons `consumer` process state is checked once
+        // every `maxAttemptNumber_` attempts
         if ((iterationCount % maxAttemptNumber_) == 0) {
             pid_t pid = this->segmentData_->getConsumer();
             if (pid == -1) {
@@ -2046,8 +2143,34 @@ protected:
                 //         Defender::Common::getTid(),
                 //         iterationCount,
                 //         pid);
+                silentMode_.store(true, std::memory_order_release);
                 return false;
             }
+#if 1
+            if ((iterationCount % (maxAttemptNumber_ * 8)) == 0) {
+                // fprintf(stderr,
+                //         "[WARN][%s][%d][%d]: "
+                //         "Unable to put/release a message at [%lu] request iteration "
+                //         "check if Consumer Process [%d] is alive\n",
+                //         __FUNCTION__,
+                //         getpid(),
+                //         Defender::Common::getTid(),
+                //         iterationCount,
+                //         pid);
+                if (kill(pid, 0) != 0) {
+                    // fprintf(stderr,
+                    //         "[WARN][%s][%d][%d]: Unable to put/release a message at [%lu] request iteration "
+                    //         "as Flushing Process has already stopped [%d]\n",
+                    //         __FUNCTION__,
+                    //         getpid(),
+                    //         Defender::Common::getTid(),
+                    //         iterationCount,
+                    //         pid);
+                    silentMode_.store(true, std::memory_order_release);
+                    return false;
+                }
+            }
+#endif
         }
         return true;
     }
@@ -2070,7 +2193,7 @@ protected:
         //         tid);
         MessageBody_t* pMsg = nullptr;
         auto func = [=](const std::size_t count) {
-            return this->checkBlockState(count);
+            return this->checkAttemptState(count);
         };
         auto completeLog = [=]() {
             bool state = true;
@@ -2083,7 +2206,9 @@ protected:
                                                true,
                                                std::memory_order_release);
         Defender::Common::CallAtReturn<> c(completeLog);
-        if (func(maxAttemptNumber_) == false) {
+        //
+        // Check if `consumer` process is available
+        if (this->checkAttemptState(maxAttemptNumber_) == false) {
             return;
         }
         if (this->reserveMessage(pMsg, func)) {
@@ -2373,7 +2498,14 @@ protected:
     //! Boolean flag says if flushing process should go on running even message
     //! producer is going to stop
     //!
-    bool keepFlushProcessRunning_;
+    std::atomic<bool> keepFlushProcessRunning_;
+
+    //!
+    //! Boolean flag automatically set to true if logger instance runs into a
+    //! severe issue; in `silent` mode logger keeps running but it cannot
+    //! publish any message as it is facing to get into a deadlock
+    //!
+    std::atomic<bool> silentMode_;
 
     template <class LoggerImplType> friend class ForkedLoggerWrapper;
 };

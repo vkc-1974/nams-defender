@@ -101,9 +101,6 @@ int main(const int argC, const char** argV) {
         logOptions.set<LogOptions::OptionEnum::OptionFile>();
         logOptions.set<LogOptions::OptionEnum::OptionThreadID>();
 
-        const pid_t pid = getpid();
-        const tid_t tid = getTid();
-
         LogTraits logTraits(logSource, LogPriority::Debug, logOptions);
         ForkedLogTraits forkedLogTraits(hostname, sharedMemorySegmentName);
 
@@ -148,6 +145,10 @@ int main(const int argC, const char** argV) {
         std::cout << "       Max: [" << maxVal << "]" << std::endl;
         std::cout << "   Average: [" << averageVal << "]" << std::endl;
         std::cout << "    Median: [" << medianVal << "]" << std::endl;
+
+        pLogger.reset();
+
+        cleanForkedLoggerEnv(forkedLogTraits);    
     } catch (const std::exception& excp) {
         fprintf(stderr,
                 "ERROR: STD exception due to occurred issue [%s] has been just caught, stop running\n",
@@ -164,5 +165,7 @@ int main(const int argC, const char** argV) {
         retCode = NO_SUCCESS;
     }
 
+    
+    
     return retCode;
 }
