@@ -1,5 +1,5 @@
 AC_PREREQ([2.69])
-AC_INIT([NAMSDefender],[1.0.2])
+AC_INIT([NAMSDefender],[1.0.3])
 AC_CONFIG_HEADERS(include/Defender/DefenderConfigure.h)
 AC_CONFIG_MACRO_DIRS([m4])
 AM_INIT_AUTOMAKE([foreign tar-ustar subdir-objects -Wno-portability])
