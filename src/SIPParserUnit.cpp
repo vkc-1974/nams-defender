@@ -20,7 +20,7 @@ using namespace Defender::Tools;
 namespace Defender {
 namespace Tools {
 
-const std::string SIPParserUnit::CRLF("\r\n");
+///// const std::string SIPParserUnit::CRLF("\r\n");
 
 SIPParserUnit::ParseState SIPParserUnit::processChunk(const boost::asio::const_buffer& buffer,
                                                       std::size_t& processedSize,
@@ -214,7 +214,10 @@ SIPParserUnit::ParseState SIPParserUnit::extractMessageRequest(const boost::asio
                              buffer.size() - processedSize);
     const auto bufferChunkBegin = bufferChunk.strStart(baseAddr);
     const auto bufferChunkEnd = bufferChunk.strStart(baseAddr) + bufferChunk.size();
-    auto eol = std::search(bufferChunkBegin, bufferChunkEnd, CRLF.cbegin(), CRLF.cend());
+    auto eol = std::search(bufferChunkBegin,
+                           bufferChunkEnd,
+                           SIPMessage::CRLF.cbegin(),
+                           SIPMessage::CRLF.cend());
     if (eol == bufferChunkEnd) {
         // clang-format off
         GL_FORKED_LOG_DEBUGT(tid,
@@ -299,7 +302,7 @@ SIPParserUnit::ParseState SIPParserUnit::extractMessageRequest(const boost::asio
                          msgRequest.protocol_.strLen(), msgRequest.protocol_.strStart(baseAddr));
     // clang-format on
 
-    processedSize += chunkSize + CRLF.length();
+    processedSize += chunkSize + SIPMessage::CRLFLength;
 
     return ParseState::Ok;
 }
@@ -320,7 +323,10 @@ SIPParserUnit::ParseState SIPParserUnit::extractMessageHeaders(const boost::asio
                      buffer.size() - processedSize);
         const auto chunkBegin = chunk.strStart(baseAddr);
         const auto chunkEnd = chunk.strStart(baseAddr) + chunk.size();
-        auto eol = std::search(chunkBegin, chunkEnd, CRLF.cbegin(), CRLF.cend());
+        auto eol = std::search(chunkBegin,
+                               chunkEnd,
+                               SIPMessage::CRLF.cbegin(),
+                               SIPMessage::CRLF.cend());
         if (eol == chunkEnd) {
             // clang-format off
             GL_FORKED_LOG_DEBUGT(tid,
@@ -335,7 +341,7 @@ SIPParserUnit::ParseState SIPParserUnit::extractMessageHeaders(const boost::asio
             //
             // Empty line with trailing CRLF can be considered as
             // the finalization of message's headers
-            processedSize += CRLF.length();
+            processedSize += SIPMessage::CRLFLength;
 
             // clang-format off
             GL_FORKED_LOG_DEBUGT(tid,
@@ -414,15 +420,15 @@ SIPParserUnit::ParseState SIPParserUnit::extractMessageHeaders(const boost::asio
         resMsg.addHeader({headerName, headerValue});
 
         std::size_t hLen = headerName.strLen();
-        if (hLen == SIPRequestMessage::ContentLength.length() &&
+        if (hLen == SIPRequestMessage::ContentLengthLength &&
             strncmp(headerName.strStart(baseAddr),
-                    SIPRequestMessage::ContentLength.c_str(),
+                    SIPRequestMessage::ContentLength.data(),
                     hLen) == 0) {
             resMsg.setMessageBodySize(boost::lexical_cast<std::size_t>(std::string(headerValue.strStart(baseAddr),
                                                                                    headerValue.size())));
         }
 
-        processedSize += eol - itHeaderNameBegin + CRLF.length();
+        processedSize += eol - itHeaderNameBegin + SIPMessage::CRLFLength;
     }
     return res;
 }

@@ -13,16 +13,18 @@ using namespace Defender;
 using namespace Defender::Common;
 
 namespace {
-const boost::posix_time::nanoseconds testNanoseconds(10);
+const std::chrono::nanoseconds testNanoseconds(10);
 
 const std::string sharedMemorySegmentNamePrefix = "unit-test-shared-memory-segment-";
-const std::string sharedMemorySegmentName = sharedMemorySegmentNamePrefix + boost::lexical_cast<std::string>(getpid());
+const std::string sharedMemorySegmentName = std::format("{}{}",
+                                                        sharedMemorySegmentNamePrefix,
+                                                        getpid());
 const std::string logSource = "unit-test-6";
 
 const int StopSignal = SIGTERM;
 const std::string hostName = "localhost";
 
-using ThreadVector_t = std::vector<std::thread>;
+using ThreadVector_t = std::vector<std::jthread>;
 
 const std::size_t Capacity = 32 * 1024;
 const std::size_t Iterations = 4 * Capacity + 17731;
@@ -108,7 +110,7 @@ BOOST_AUTO_TEST_CASE(test_case_1) {
     LogTraits logTraits(logSource, logPriority, logOptions);
     ForkedLogTraits forkedLogTraits(hostName, sharedMemorySegmentName);
 
-    forkedLogTraits.flushPeriod_ = boost::posix_time::seconds(1);
+    forkedLogTraits.flushPeriod_ = ForkedLogTraits::FlushPeriod_t(1);
 
     cleanForkedLoggerEnv(forkedLogTraits);
 

@@ -3,7 +3,8 @@
 // Created	:Sun Feb 28 01:34:46 2021
 #pragma once
 #include "Defender/Common/Utils.h"
-#include <boost/filesystem.hpp>
+#include "Defender/Common/ForkedLog.h"
+#include <filesystem>
 #include <random>
 #include <iostream>
 #include <chrono>
@@ -36,7 +37,7 @@ struct ResultDurationData {
 };
 
 using ResultDurationVector_t = std::vector<ResultDurationData>;
-using ThreadVector_t = std::vector<std::thread>;
+using ThreadVector_t = std::vector<std::jthread>;
 
 void init(ResultDurationVector_t& tts,
           const std::size_t iNumber,
@@ -46,26 +47,26 @@ void init(ResultDurationVector_t& tts,
     }
 }
 
-template <class TestFunc, class Logger>
+template <class TestFunc, class Logger, class TimePeriod>
 void doTests(TestFunc doIteration,
              Logger* pLogger,
              const std::size_t magicNumber,
              const std::size_t iNumber,
              const std::size_t tNumber,
              const std::size_t qSize,
-             const boost::posix_time::time_duration flushPeriod,
+             const TimePeriod& flushPeriod,
              ResultDurationData* ts) {
     std::random_device rd;
     std::mt19937 gen(rd());
-    std::uniform_int_distribution<boost::int64_t> startDellayDist(flushPeriod.total_microseconds() * 1 / 4,
-                                                                  flushPeriod.total_microseconds() * 3 / 4);
-    std::uniform_int_distribution<boost::int64_t> publishDelayDist(flushPeriod.total_microseconds() * 1 / 10000,
-                                                                   flushPeriod.total_microseconds() * 2 / 10000);
+    std::uniform_int_distribution<boost::int64_t> startDellayDist(flushPeriod.count() * 1 / 4,
+                                                                  flushPeriod.count() * 3 / 4);
+    std::uniform_int_distribution<boost::int64_t> publishDelayDist(flushPeriod.count() * 1 / 10000,
+                                                                   flushPeriod.count() * 2 / 10000);
     const pid_t pid = getpid();
     const Defender::Common::tid_t tid = Defender::Common::getTid();
     const std::size_t publishThreshold = (tNumber > 1) ? (qSize / tNumber) : (qSize * 55 / 100);
-    std::uniform_int_distribution<boost::int64_t> breachPublishThreshodSleepPeriodDist(flushPeriod.total_microseconds() * 1 / 5,
-                                                                                       flushPeriod.total_microseconds() * 3 / 5);
+    std::uniform_int_distribution<boost::int64_t> breachPublishThreshodSleepPeriodDist(flushPeriod.count() * 1 / 5,
+                                                                                       flushPeriod.count() * 3 / 5);
     std::size_t msgCount = 0;
 
 #if 1
@@ -77,7 +78,7 @@ void doTests(TestFunc doIteration,
            "breachPublishThreshodSleepPeriodDist: [%" PRId64 ":%" PRId64 "] usec\n",
            pid,
            tid,
-           flushPeriod.total_microseconds(),
+           flushPeriod.count(),
            startDellayDist.min(), startDellayDist.max(),
            publishDelayDist.min(), publishDelayDist.max(),
            publishThreshold,
@@ -85,7 +86,7 @@ void doTests(TestFunc doIteration,
     // clang-format on
 #endif  // 0/1
 
-    std::this_thread::sleep_for(std::chrono::microseconds(startDellayDist(gen)));
+    std::this_thread::sleep_for(TimePeriod(startDellayDist(gen)));
     ts->publishStart_ = std::chrono::high_resolution_clock::now();
 
     bool sleepBreachPublishThreshod = true;
@@ -214,7 +215,7 @@ void processStatistics(ResultDurationVector_t& tts,
                        const std::size_t iNumber,
                        const std::size_t tNumber,
                        const std::size_t qSize,
-                       const boost::filesystem::path& logFile) {
+                       const std::filesystem::path& logFile) {
     Duration_t minD = *(tts.cbegin()->logPublishData_.cbegin());
     Duration_t maxD = *(tts.cbegin()->logPublishData_.crbegin());
     Duration_t averageD = std::chrono::nanoseconds(0);

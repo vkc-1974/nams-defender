@@ -6,6 +6,7 @@
 #include "Defender/Common/ForkedLog.h"
 #include <boost/exception/diagnostic_information.hpp>
 #include <functional>
+#include <filesystem>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -29,8 +30,8 @@ void stopSignalHandler(DefenderApplicationSPtr_t pApp,
 
 int run(const AppConfiguration& appCfg,
         const bool noDaemonize,
-        const boost::filesystem::path& pidFile) {
-    boost::asio::io_service ioService;
+        const std::filesystem::path& pidFile) {
+    boost::asio::io_context ioService;
     boost::asio::signal_set stopSignalSet(ioService);
     tid_t tid = getTid();
     try {
@@ -73,7 +74,7 @@ namespace Tools {
 
 int runApp(const AppConfiguration& appCfg,
            const bool noDaemonize,
-           const boost::filesystem::path& pidFile) {
+           const std::filesystem::path& pidFile) {
     int res = SUCCESS;
 
     if (noDaemonize) {

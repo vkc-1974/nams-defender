@@ -6,14 +6,15 @@
 #include "Defender/Tools/DBConnectionCfgTools.h"
 #include <boost/test/unit_test.hpp>
 #include <functional>
+#include <filesystem>
 
 using namespace Defender;
 using namespace Defender::Common;
 using namespace Defender::Tools;
 
 namespace {
-const boost::posix_time::nanoseconds testNanoseconds(10);
-const boost::filesystem::path CfgRootDir = TEST_DATA_DIR;
+const std::chrono::nanoseconds testNanoseconds(10);
+const std::filesystem::path CfgRootDir = TEST_DATA_DIR;
 
 class Fixture {
 public:
@@ -28,7 +29,7 @@ BOOST_AUTO_TEST_SUITE(Defender_Common_UnitTest_9)
 BOOST_GLOBAL_FIXTURE(Fixture);
 
 BOOST_AUTO_TEST_CASE(test_case_1) {
-    const boost::filesystem::path cfgFile = CfgRootDir / "ut-9-test-1.xml.cfg";
+    const std::filesystem::path cfgFile = CfgRootDir / "ut-9-test-1.xml.cfg";
     DBConectionConfig res;
     ConfigProcessor_t func = [&](const ConfigTree_t& tree) {
         extractDBConectionConfiguration(cfgFile,

@@ -45,11 +45,9 @@ buildForkedLoggerWrapper(const CreateOnly& createOnly,
         } else if (destination == "stderr") {
             pStream = &std::cerr;
         } else {
-            std::ostringstream os;
-            os << "Invalid stream destination passed: ["
-               << destination
-               << "]";
-            throw std::runtime_error(os.str());
+            auto error = std::format("Invalid stream destination passed: [{}]",
+                                     destination);
+            throw std::runtime_error(std::move(error));
         }
 
         ForkedLoggerSPtr_t logger = createOStreamLogger<MessageLength>(logTraits,

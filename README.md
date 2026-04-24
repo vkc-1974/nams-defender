@@ -164,7 +164,7 @@ Supported attributes:
 
 Supported attributes:
 
-* number - nmber of threads spawned to process inbound SIP requests (INVITE)
+* number - number of threads spawned to process inbound SIP requests (INVITE)
 
 * buffer_length - size of a buffer instance used to receive a request, send
                   a response

@@ -3,6 +3,7 @@
 // Created	:Thu Nov 12 23:20:11 2020
 #pragma once
 #include "Defender/Tools/Tools.h"
+#include <filesystem>
 
 namespace Defender {
 namespace Tools {
@@ -40,7 +41,7 @@ struct DBConectionConfig {
 //! @param[out] configuration data structure to be populated with extracted
 //!                           options
 //!
-void extractDBConectionConfiguration(const boost::filesystem::path& cfgFileName,
+void extractDBConectionConfiguration(const std::filesystem::path& cfgFileName,
                                      const Defender::Tools::ConfigTree_t& cfgTree,
                                      DBConectionConfig& configuration);
 

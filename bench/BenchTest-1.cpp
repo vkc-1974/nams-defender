@@ -7,7 +7,8 @@
 #include <chrono>
 #include <algorithm>
 #include <iostream>
-#include <boost/filesystem.hpp>
+#include <filesystem>
+#include <format>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -17,7 +18,7 @@ const std::size_t Iterations = 10;
 const std::size_t QueueSize = 8 * 1024;
 
 const std::string sharedMemorySegmentNamePrefix = "bench-test-shared-memory-segment-";
-const std::string sharedMemorySegmentName = sharedMemorySegmentNamePrefix + boost::lexical_cast<std::string>(getpid());
+const std::string sharedMemorySegmentName = sharedMemorySegmentNamePrefix + std::format("{}", getpid());
 const std::string logSource = "bench-test-1";
 const std::string logFileName = "/tmp/forked-logger-bench-test.1.log";
 
@@ -67,7 +68,7 @@ void doTests(FileLoggerPtr_t pLogger,
 
 int main(const int argC, const char** argV) {
     namespace po = boost::program_options;
-    namespace fs = boost::filesystem;
+    namespace fs = std::filesystem;
     int retCode = SUCCESS;
     po::variables_map vm;
 

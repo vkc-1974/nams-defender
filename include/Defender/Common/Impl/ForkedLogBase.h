@@ -9,9 +9,8 @@
 #include <boost/exception/diagnostic_information.hpp>
 #include <boost/asio.hpp>
 #include <chrono>
-#include <sstream>
-#include <fstream>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <atomic>
 #include <functional>
@@ -19,6 +18,7 @@
 #include <type_traits>
 #include <mutex>
 #include <thread>
+#include <format>
 #include <stdio.h>
 #include <time.h>
 #include <signal.h>
@@ -29,6 +29,7 @@
 #include <sys/wait.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <stdarg.h>
 
 namespace Defender {
 namespace Common {
@@ -46,8 +47,7 @@ namespace Common {
 class IndexCollector {
 public:
     using Index_t = std::size_t;
-    using Node_t = typename Defender::Common::AlignedMPMCBQueueNode<Index_t>::Node_t;
-    using AlignedNodeStorage_t = typename Defender::Common::AlignedMPMCBQueueNode<Index_t>::AlignedNodeStorage_t;
+    using AlignedNodeStorage_t = typename Defender::Common::AlignedMPMCBQueueNodeStraights<Index_t>::AlignedNodeStorage_t;
     using Allocator_t = boost::interprocess::allocator<AlignedNodeStorage_t,
                                                        boost::interprocess::managed_shared_memory::segment_manager>;
     //!
@@ -166,6 +166,8 @@ using ITimestampRepresentationUnitSPtr_t = std::shared_ptr<ITimestampRepresentat
 //!
 ITimestampRepresentationUnitSPtr_t buildTimestampRepresentationUnit(const Defender::Common::LogOptions& options);
 
+constexpr Defender::Common::tid_t TIDUnknown = -1;
+
 //!
 //! @ingroup forked_logger
 //!
@@ -175,91 +177,56 @@ ITimestampRepresentationUnitSPtr_t buildTimestampRepresentationUnit(const Defend
 //!
 template <std::size_t MessageLength> class MessagePipeBase {
 public:
-    using Message_t = char[MessageLength];
+    //!
+    //! @typedef Message_t
+    //! @brief Message body buffer
+    //!
+    using Message_t = std::array<char, MessageLength>;
+
+    //!
+    //! @typedef CheckAttemptStateFunc_t
+    //! @brief A routine used to check if another attempt can be done or not
+    //!
     using CheckAttemptStateFunc_t = std::function<bool(const std::size_t)>;
 
     //!
     //! @brief Max length of a message
     //!
-    static const std::size_t MaxMessageLength;
-
-    //!
-    //! @brief Unset Thread ID (tid)
-    //!
-    static const Defender::Common::tid_t TIDUnknown;
+    static constexpr std::size_t MaxMessageLength = MessageLength;
 
 protected:
     //!
     //! @brief Message container
     //!
     struct MessageBody {
-    public:
         //!
-        //! @typedef Message_t
-        //! @brief Message body buffer
+        //! @brief Message index
         //!
-        using Message_t = char[MessageLength];
+        std::size_t msgIdx_ = 0;
 
         //!
-        //! @brief Unset Thread ID (tid)
+        //! @brief Message log priority
         //!
-        static const Defender::Common::tid_t TIDUnknown;
+        Defender::Common::LogPriority logPriority_ = Defender::Common::LogPriority::Emerg;
 
         //!
-        //! Message index
+        //! @brief Message timestamp
         //!
-        std::size_t msgIdx_;
+        struct timespec timestamp_ = {};
 
         //!
-        //! Message log priority
+        //! @brief Message thread source
         //!
-        Defender::Common::LogPriority logPriority_;
+        Defender::Common::tid_t tid_ = TIDUnknown;
 
         //!
-        //! Message timestamp
+        //! @brief Message content
         //!
-        struct timespec timestamp_;
-
-        //!
-        //! Message thread source
-        //!
-        Defender::Common::tid_t tid_;
-
-        //!
-        //! Message content
-        //!
-        Message_t message_;
-
-        //!
-        //! @brief Constructor
-        //!
-        inline MessageBody()
-            : msgIdx_(0),
-              timestamp_({0, 0}),
-              tid_(TIDUnknown) {
-            memset(&message_, '\0', sizeof(message_));
-        }
-
-        MessageBody(const MessageBody&) = delete;
-        MessageBody(MessageBody&&) = delete;
-        ~MessageBody() = default;
-
-        //!
-        //! @brief Assign operator
-        //!
-        inline MessageBody& operator=(const MessageBody& o) {
-            msgIdx_ = o.msgIdx_;
-            logPriority_ = o.logPriority_;
-            timestamp_ = o.timestamp_;
-            tid_ = o.tid_;
-            memcpy(&message_, &o.message_, sizeof(message_));
-            return *this;
-        }
+        Message_t message_ = {};
     };
 
     using MessageBody_t = struct MessageBody;
-    using AlignedMessageBodyStorage_t = typename std::aligned_storage<sizeof(MessageBody_t),
-                                                                      std::alignment_of<MessageBody_t>::value>::type;
+    using AlignedMessageBodyStorage_t = Defender::Common::AlignedStorage<MessageBody_t>;
     using AlignedMessageBodyStorageAllocator_t = boost::interprocess::allocator<AlignedMessageBodyStorage_t,
                                                                                 boost::interprocess::managed_shared_memory::segment_manager>;
     //!
@@ -282,13 +249,14 @@ protected:
         //!
         //! @return shared memory segment size (in bytes)
         //!
-        static std::size_t getSharedMemorySegmentSize(const std::size_t capacity) {
-            using AlignedSharedMemorySegmentStorage_t = typename std::aligned_storage<sizeof(SharedMemorySegment),
-                                                                                      std::alignment_of<SharedMemorySegment>::value>::type;
+        static constexpr std::size_t getSharedMemorySegmentSize(const std::size_t capacity) {
+            using AlignedSharedMemorySegmentStorage_t = Defender::Common::AlignedStorage<SharedMemorySegment>;
+            using AlignedAtomicPIDStorage_t = Defender::Common::AlignedStorage<std::atomic<pid_t>>;
             return sizeof(AlignedSharedMemorySegmentStorage_t) +
                 2 * IndexCollector::getSharedMemorySegmentSize(capacity) +
                 sizeof(AlignedMessageBodyStorage_t) * capacity +
-                2 * sizeof(std::aligned_storage<sizeof(std::atomic<pid_t>), std::alignment_of<std::atomic<pid_t>>::value>::type);
+                2 * sizeof(AlignedAtomicPIDStorage_t);
+                ///// 2 * sizeof(std::aligned_storage<sizeof(std::atomic<pid_t>), std::alignment_of<std::atomic<pid_t>>::value>::type);
         }
 
         SharedMemorySegment() = delete;
@@ -309,9 +277,6 @@ protected:
             : capacity_(capacity),
               freeBufferIndexCollector_(capacity, allocator),
               populatedBufferIndexCollector_(capacity, allocator),
-              msgBuffers_(nullptr),
-              producerPId_(-1),
-              consumerPId_(-1),
               allocator_(allocator) {
             msgBuffers_ = allocator_.allocate(capacity_);
         }
@@ -333,7 +298,7 @@ protected:
 
         ~SharedMemorySegment() {
             allocator_.deallocate(msgBuffers_, capacity_);
-            msgBuffers_ = nullptr;
+            msgBuffers_ = {};
         }
 
         //!
@@ -342,7 +307,7 @@ protected:
         //!
         inline void resetBufferIndexes() {
             for (std::size_t idx = 0; idx < capacity_; idx++) {
-                auto& msg = reinterpret_cast<MessageBody_t&>(msgBuffers_[idx]);
+                auto& msg = msgBuffers_[idx].value();
                 msg.msgIdx_ = idx;
             }
         }
@@ -386,7 +351,7 @@ protected:
         //!
         //! MPMC queue capacity
         //!
-        std::size_t capacity_;
+        std::size_t capacity_ = {};
 
         //!
         //! Indexes of free message buffers; when a message is published Forked
@@ -394,7 +359,7 @@ protected:
         //! buffer) from given collector and put it back once message flushing
         //! is over
         //!
-        IndexCollector freeBufferIndexCollector_;
+        IndexCollector freeBufferIndexCollector_ = {};
 
         //!
         //! Indexes of populated message buffers (Message Producer gets a free
@@ -406,23 +371,23 @@ protected:
         //! puts message indexes back to @ref freeBufferIndexCollector_; message
         //! index process cycle is completed
         //!
-        IndexCollector populatedBufferIndexCollector_;
+        IndexCollector populatedBufferIndexCollector_ = {};
 
         //!
         //! Message Producer PID (process id)
         //!
-        mutable std::atomic<pid_t> producerPId_;
+        mutable std::atomic<pid_t> producerPId_ = -1;
 
         //!
         //! Message Consumer PID (process id)
         //!
-        mutable std::atomic<pid_t> consumerPId_;
+        mutable std::atomic<pid_t> consumerPId_ = -1;
 
         //!
         //! Array of message buffers where published diagnostic messages
         //! are put into (allocated by using of @ref allocator_ allocator
         //!
-        typename AlignedMessageBodyStorageAllocator_t::pointer msgBuffers_;
+        typename AlignedMessageBodyStorageAllocator_t::pointer msgBuffers_ = {};
 
     private:
         //!
@@ -432,14 +397,13 @@ protected:
         //!           all components are placed within the same interpocess
         //!           shared memory segment instance
         //!
-        AlignedMessageBodyStorageAllocator_t allocator_;
+        AlignedMessageBodyStorageAllocator_t allocator_ = {};
     };
 
     using SharedMemorySegment_t = struct SharedMemorySegment;
-
     using Index_t = typename IndexCollector::Index_t;
 
-    static const std::string SharedMemorySegmentName;
+    static constexpr std::string_view SharedMemorySegmentName = "MessagePipeSharedSegment";
 
     //!
     //! @brief Constructor (used on Message Producer side)
@@ -462,7 +426,7 @@ protected:
                    getSharedMemorySegmentSize(capacity),
                    nullptr,
                    perm),
-          segmentData_(segment_.construct<SharedMemorySegment_t>(SharedMemorySegmentName.c_str())(capacity,
+          segmentData_(segment_.construct<SharedMemorySegment_t>(SharedMemorySegmentName.data())(capacity,
                                                                                                   AlignedMessageBodyStorageAllocator_t(segment_.get_segment_manager()))) {
         initFreeBufferIndexCollector(capacity);
     }
@@ -480,7 +444,7 @@ protected:
         : options_(logOptions),
           segment_(boost::interprocess::open_only,
                    name.c_str()),
-          segmentData_(segment_.find_or_construct<SharedMemorySegment_t>(SharedMemorySegmentName.c_str())(AlignedMessageBodyStorageAllocator_t(segment_.get_segment_manager()))) {
+          segmentData_(segment_.find_or_construct<SharedMemorySegment_t>(SharedMemorySegmentName.data())(AlignedMessageBodyStorageAllocator_t(segment_.get_segment_manager()))) {
     }
 
     virtual ~MessagePipeBase() = default;
@@ -519,9 +483,11 @@ protected:
     //! @return shared memory segment size
     static std::size_t
     getSharedMemorySegmentSize(const std::size_t capacity) {
-        // fprintf(stderr,
-        //         "SharedMemorySegment_t::getSharedMemorySegmentSize(capacity): %lu\n",
-        //         SharedMemorySegment_t::getSharedMemorySegmentSize(capacity));
+#ifdef FORKED_LOG_INTERNAL_PRINT
+        fprintf(stderr,
+                "SharedMemorySegment_t::getSharedMemorySegmentSize(capacity): %lu\n",
+                SharedMemorySegment_t::getSharedMemorySegmentSize(capacity));
+#endif //  FORKED_LOG_INTERNAL_PRINT
         return SharedMemorySegment_t::getSharedMemorySegmentSize(capacity);
     }
 
@@ -548,11 +514,6 @@ protected:
     SharedMemorySegment_t* segmentData_;
 };
 
-template <std::size_t MessageLength> const std::size_t MessagePipeBase<MessageLength>::MaxMessageLength = MessageLength;
-template <std::size_t MessageLength> const Defender::Common::tid_t MessagePipeBase<MessageLength>::TIDUnknown = -1;
-template <std::size_t MessageLength> const std::string MessagePipeBase<MessageLength>::SharedMemorySegmentName = "MessagePipeSharedSegment";
-template <std::size_t MessageLength> const Defender::Common::tid_t MessagePipeBase<MessageLength>::MessageBody::TIDUnknown = -1;
-
 //!
 //! @ingroup forked_logger
 //!
@@ -565,7 +526,7 @@ public:
     //!
     //! @brief Max length of a message
     //!
-    static const std::size_t MaxMessageLength;
+    static constexpr std::size_t MaxMessageLength = MessageLength;
 
 protected:
     using MessagePipeBase_t = MessagePipeBase<MessageLength>;
@@ -613,8 +574,8 @@ protected:
 
         do {
             if (this->segmentData_->freeBufferIndexCollector_.pop(idx)) {
-                assert(reinterpret_cast<MessageBody_t&>(this->segmentData_->msgBuffers_[idx]).msgIdx_ == idx);
-                msg = reinterpret_cast<MessageBody_t*>(&this->segmentData_->msgBuffers_[idx]);
+                assert(this->segmentData_->msgBuffers_[idx].value().msgIdx_ == idx);
+                msg = &this->segmentData_->msgBuffers_[idx].value();
 
                 return true;
             }
@@ -641,15 +602,18 @@ protected:
         std::size_t attemptCount = 0;
         while (func(attemptCount)) {
             if (this->segmentData_->freeBufferIndexCollector_.pop(idx)) {
-                // if (this->segmentData_->msgBuffers_[idx].msgIdx_!=idx) {
-                //     fprintf(stderr,
-                //             "[%s][Error]: segmentData_->msgBuffers_[%lu].msgIdx_==[%lu]\n",
-                //             __FUNCTION__,
-                //             idx,
-                //             this->segmentData_->msgBuffers_[idx].msgIdx_);
-                // }
-                assert(reinterpret_cast<MessageBody_t&>(this->segmentData_->msgBuffers_[idx]).msgIdx_ == idx);
-                msg = reinterpret_cast<MessageBody_t*>(&this->segmentData_->msgBuffers_[idx]);
+                auto& msgBody = this->segmentData_->msgBuffers_[idx].value();
+#ifdef FORKED_LOG_INTERNAL_PRINT
+                if (msgBody.msgIdx_!=idx) {
+                    fprintf(stderr,
+                            "[%s][Error]: segmentData_->msgBuffers_[%lu].msgIdx_==[%lu]\n",
+                            __FUNCTION__,
+                            idx,
+                            msgBody.msgIdx_);
+                }
+#endif //  FORKED_LOG_INTERNAL_PRINT
+                assert(msgBody.msgIdx_ == idx);
+                msg = &msgBody;
                 return true;
             }
             attemptCount++;
@@ -698,10 +662,12 @@ protected:
         assert(this->segmentData_ != nullptr);
         assert(this->segmentData_->capacity_ > msg.msgIdx_);
         std::size_t attemtCount = 0;
-        // fprintf(stderr,
-        //         "%s: %d\n",
-        //         __FUNCTION__,
-        //         msg.tid_);
+#ifdef FORKED_LOG_INTERNAL_PRINT
+        fprintf(stderr,
+                "%s: %d\n",
+                __FUNCTION__,
+                msg.tid_);
+#endif //  FORKED_LOG_INTERNAL_PRINT
         while (func(attemtCount)) {
             if (this->segmentData_->populatedBufferIndexCollector_.push(msg.msgIdx_)) {
                 return true;
@@ -711,8 +677,6 @@ protected:
         return false;
     }
 };
-
-template <std::size_t MessageLength> const std::size_t ForkedMessagePipeProducer<MessageLength>::MaxMessageLength = MessageLength;
 
 //!
 //! @ingroup forked_logger
@@ -732,12 +696,7 @@ public:
     //!
     //! @brief Max length of a message
     //!
-    static const std::size_t MaxMessageLength;
-
-    //!
-    //! @brief Unset Thread ID (tid)
-    //!
-    static const Defender::Common::tid_t TIDUnknown;
+    static constexpr std::size_t MaxMessageLength = MessageLength;
 
     //!
     //! @brief Constructor
@@ -795,8 +754,9 @@ public:
 
         do {
             if (this->segmentData_->populatedBufferIndexCollector_.pop(idx)) {
-                assert(reinterpret_cast<MessageBody_t&>(this->segmentData_->msgBuffers_[idx]).msgIdx_ == idx);
-                msg = reinterpret_cast<MessageBody_t*>(&this->segmentData_->msgBuffers_[idx]);
+                auto& msgBody = this->segmentData_->msgBuffers_[idx].value();
+                assert(msgBody.msgIdx_ == idx);
+                msg = &msgBody;
                 return true;
             }
         } while (block);
@@ -827,8 +787,9 @@ public:
         std::size_t attemptCount = 0;
         while (func(attemptCount)) {
             if (this->segmentData_->populatedBufferIndexCollector_.pop(idx)) {
-                assert(reinterpret_cast<MessageBody_t&>(this->segmentData_->msgBuffers_[idx]).msgIdx_ == idx);
-                msg = reinterpret_cast<MessageBody_t*>(&this->segmentData_->msgBuffers_[idx]);
+                auto& msgBody = this->segmentData_->msgBuffers_[idx].value();
+                assert(msgBody.msgIdx_ == idx);
+                msg = msgBody.value();
                 return true;
             }
             attemptCount++;
@@ -888,9 +849,6 @@ public:
     }
 };
 
-template <std::size_t MessageLength> const std::size_t ForkedMessagePipeConsumer<MessageLength>::MaxMessageLength = MessageLength;
-template <std::size_t MessageLength> const Defender::Common::tid_t ForkedMessagePipeConsumer<MessageLength>::TIDUnknown = -1;
-
 //!
 //! @ingroup forked_logger
 //!
@@ -907,18 +865,13 @@ public:
     //!
     //! @brief Max length of a message
     //!
-    static const std::size_t MaxMessageLength;
+    static constexpr std::size_t MaxMessageLength = MessageLength;
 
     //!
     //! @brief Default number of idle cycles (no messages posted) after forcing
     //!        flush is done (useful for file destination mode)
     //!
-    static const std::size_t DefaultIdlePeriod;
-
-    //!
-    //! @brief Unset Thread ID (tid)
-    //!
-    static const Defender::Common::tid_t TIDUnknown;
+    static constexpr std::size_t DefaultIdlePeriod = 16;
 
     virtual ~ForkedLoggerMessageConsumer() override = default;
 
@@ -928,11 +881,19 @@ public:
     //! @details Flushing procedure is a periodic activated process that extracts
     //!          posted messages and flushes them
     void run() {
-        flushTimer_.expires_from_now(flushPeriod_);
-        flushTimer_.async_wait([=](const boost::system::error_code& ec) { this->flushTimerHandler(ec); });
-        signal_.async_wait([=](const boost::system::error_code& ec,
-                               const int signalNumber) { this->stopSignalHandler(ec, signalNumber); });
-        ioService_.post([=]() { flushTimerHandlerAction(); });
+        flushTimer_.expires_after(flushPeriod_);
+        flushTimer_.async_wait([this](const boost::system::error_code& ec) {
+            flushTimerHandler(ec);
+        });
+        signal_.async_wait([this](const boost::system::error_code& ec,
+                                  const int signalNumber) {
+            stopSignalHandler(ec, signalNumber);
+        });
+        auto task = [this]() {
+            flushTimerHandlerAction();
+        };
+        boost::asio::post(ioService_,
+                          std::move(task));
     }
 
 protected:
@@ -944,7 +905,7 @@ protected:
     //! @param[in] forkedLogTraits Forked Logger specific options
     //! @param[in] timestampRepresentationUnit Timestamp Representation Unit
     //!
-    ForkedLoggerMessageConsumer(boost::asio::io_service& ioService,
+    ForkedLoggerMessageConsumer(boost::asio::io_context& ioService,
                                 const Defender::Common::LogTraits& logTraits,
                                 const Defender::Common::ForkedLogTraits& forkedLogTraits,
                                 const ITimestampRepresentationUnitSPtr_t timestampRepresentationUnit) try
@@ -1042,7 +1003,9 @@ protected:
             }
         } else {
             if (msgCount == 0) {
-                if ((idleCycleNumber_ = ++idleCycleNumber_ % idlePeriod_) == 0) {
+                ///// if ((idleCycleNumber_ = ++idleCycleNumber_ % idlePeriod_) == 0) {
+                idleCycleNumber_ = (idleCycleNumber_ + 1) % idlePeriod_;
+                if (idleCycleNumber_ == 0) {
                     idleFlush();
                 }
             }
@@ -1085,7 +1048,7 @@ protected:
 
         // if (producer == -1) {
         //     if (hasStopped_ == false) {
-        //         flushTimer_.expires_from_now(flushPeriod_);
+        //         flushTimer_.expires_after(flushPeriod_);
         //         flushTimer_.async_wait([=](const boost::system::error_code& ec) { this->flushTimerHandler(ec); });
         //     }
         // }
@@ -1093,8 +1056,10 @@ protected:
         doFlushing(producer);
 
         if (producerProcessIsAlive() && hasStopped_ == false) {
-            flushTimer_.expires_from_now(flushPeriod_);
-            flushTimer_.async_wait([=](const boost::system::error_code& ec) { this->flushTimerHandler(ec); });
+            flushTimer_.expires_after(flushPeriod_);
+            flushTimer_.async_wait([this](const boost::system::error_code& ec) {
+                flushTimerHandler(ec);
+            });
         } else {
             doFlushing(producer, true);
         }
@@ -1112,11 +1077,13 @@ protected:
         if (ec == boost::asio::error::operation_aborted) {
             return;
         }
-        // fprintf(stderr,
-        //         "[INFO][%u][%s]: killed by [%d] signal\n",
-        //         getpid(),
-        //         __FUNCTION__,
-        //         signalNumber);
+#ifdef FORKED_LOG_INTERNAL_PRINT
+        fprintf(stderr,
+                "[INFO][%u][%s]: killed by [%d] signal\n",
+                getpid(),
+                __FUNCTION__,
+                signalNumber);
+#endif //  FORKED_LOG_INTERNAL_PRINT
         pid_t producer = this->segmentData_->getProducer();
         flushTimer_.cancel();
         hasStopped_ = true;
@@ -1135,7 +1102,7 @@ protected:
     //!
     //! Boost ASIO context
     //!
-    boost::asio::io_service& ioService_;
+    boost::asio::io_context& ioService_;
 
     //!
     //! Log source option (put into resulting diagnostic message)
@@ -1150,7 +1117,7 @@ protected:
     //!
     //! Timer unit to set up periodic flushing process
     //!
-    boost::asio::deadline_timer flushTimer_;
+    boost::asio::steady_timer flushTimer_;
 
     //!
     //! Signal set unit (used for stopping signal handling)
@@ -1160,7 +1127,7 @@ protected:
     //!
     //! Flush period
     //!
-    boost::posix_time::time_duration flushPeriod_;
+    ForkedLogTraits::FlushPeriod_t flushPeriod_;
 
     //!
     //! Time Representation Unit
@@ -1200,10 +1167,7 @@ protected:
     bool threadID_;
 };
 
-template <std::size_t MessageLength> const std::size_t ForkedLoggerMessageConsumer<MessageLength>::MaxMessageLength = MessageLength;
 template <std::size_t MessageLength> using ForkedLoggerMessageConsumerSPtr = std::shared_ptr<ForkedLoggerMessageConsumer<MessageLength>>;
-template <std::size_t MessageLength> const std::size_t ForkedLoggerMessageConsumer<MessageLength>::DefaultIdlePeriod = 16;
-template <std::size_t MessageLength> const Defender::Common::tid_t ForkedLoggerMessageConsumer<MessageLength>::TIDUnknown = 1;
 
 //!
 //! @ingroup forked_logger
@@ -1222,18 +1186,13 @@ public:
     //!
     //! @brief Max length of a message
     //!
-    static const std::size_t MaxMessageLength;
+    static constexpr std::size_t MaxMessageLength = MessageLength;
 
     //!
     //! @brief Default number of idle cycles (no messages posted) after forcing
     //!        flush is done (useful for file destination mode)
     //!
-    static const std::size_t DefaultAttemptNumber;
-
-    //!
-    //! @brief Unset Thread ID (tid)
-    //!
-    static const Defender::Common::tid_t TIDUnknown;
+    static constexpr std::size_t DefaultAttemptNumber = 50;
 
     //!
     //! @brief Destructor
@@ -2071,10 +2030,9 @@ public:
 protected:
     using LogPriority_t = std::atomic<Defender::Common::LogPriority>;
     using ProcessForkedLoggerMap_t = std::unordered_map<pid_t, std::atomic<ForkedLogger<MessageLength>*>>;
-    using ConsumerBuilder_t = std::function<ForkedLoggerMessageConsumerSPtr_t(boost::asio::io_service&)>;
+    using ConsumerBuilder_t = std::function<ForkedLoggerMessageConsumerSPtr_t(boost::asio::io_context&)>;
 
-    // static const std::size_t StartUpPeriod;
-    static const std::chrono::duration<std::size_t> StartUpPeriod;
+    static constexpr auto StartUpPeriod = std::chrono::duration<std::size_t>{1};
 
     ForkedLogger() = delete;
 
@@ -2135,37 +2093,43 @@ protected:
         if ((iterationCount % maxAttemptNumber_) == 0) {
             pid_t pid = this->segmentData_->getConsumer();
             if (pid == -1) {
-                // fprintf(stderr,
-                //         "[WARN][%s][%d][%d]: Unable to put/release a message at [%lu] request iteration "
-                //         "as Flushing Process has already stopped [%d]\n",
-                //         __FUNCTION__,
-                //         getpid(),
-                //         Defender::Common::getTid(),
-                //         iterationCount,
-                //         pid);
+#ifdef FORKED_LOG_INTERNAL_PRINT
+                fprintf(stderr,
+                        "[WARN][%s][%d][%d]: Unable to put/release a message at [%lu] request iteration "
+                        "as Flushing Process has already stopped [%d]\n",
+                        __FUNCTION__,
+                        getpid(),
+                        Defender::Common::getTid(),
+                        iterationCount,
+                        pid);
+#endif //  FORKED_LOG_INTERNAL_PRINT
                 silentMode_.store(true, std::memory_order_release);
                 return false;
             }
 #if 1
             if ((iterationCount % (maxAttemptNumber_ * 8)) == 0) {
-                // fprintf(stderr,
-                //         "[WARN][%s][%d][%d]: "
-                //         "Unable to put/release a message at [%lu] request iteration "
-                //         "check if Consumer Process [%d] is alive\n",
-                //         __FUNCTION__,
-                //         getpid(),
-                //         Defender::Common::getTid(),
-                //         iterationCount,
-                //         pid);
+#ifdef FORKED_LOG_INTERNAL_PRINT
+                fprintf(stderr,
+                        "[WARN][%s][%d][%d]: "
+                        "Unable to put/release a message at [%lu] request iteration "
+                        "check if Consumer Process [%d] is alive\n",
+                        __FUNCTION__,
+                        getpid(),
+                        Defender::Common::getTid(),
+                        iterationCount,
+                        pid);
+#endif //  FORKED_LOG_INTERNAL_PRINT
                 if (kill(pid, 0) != 0) {
-                    // fprintf(stderr,
-                    //         "[WARN][%s][%d][%d]: Unable to put/release a message at [%lu] request iteration "
-                    //         "as Flushing Process has already stopped [%d]\n",
-                    //         __FUNCTION__,
-                    //         getpid(),
-                    //         Defender::Common::getTid(),
-                    //         iterationCount,
-                    //         pid);
+#ifdef FORKED_LOG_INTERNAL_PRINT
+                    fprintf(stderr,
+                            "[WARN][%s][%d][%d]: Unable to put/release a message at [%lu] request iteration "
+                            "as Flushing Process has already stopped [%d]\n",
+                            __FUNCTION__,
+                            getpid(),
+                            Defender::Common::getTid(),
+                            iterationCount,
+                            pid);
+#endif //  FORKED_LOG_INTERNAL_PRINT
                     silentMode_.store(true, std::memory_order_release);
                     return false;
                 }
@@ -2187,15 +2151,17 @@ protected:
                 const Defender::Common::LogPriority logPriority,
                 const char* format,
                 va_list va) {
-        // fprintf(stderr,
-        //         "%s: %d\n",
-        //         __FUNCTION__,
-        //         tid);
+#ifdef FORKED_LOG_INTERNAL_PRINT
+        fprintf(stderr,
+                "%s: %d\n",
+                __FUNCTION__,
+                tid);
+#endif //  FORKED_LOG_INTERNAL_PRINT
         MessageBody_t* pMsg = nullptr;
-        auto func = [=](const std::size_t count) {
+        auto func = [this](const std::size_t count) {
             return this->checkAttemptState(count);
         };
-        auto completeLog = [=]() {
+        auto completeLog = [this]() {
             bool state = true;
             logInProgress_.compare_exchange_strong(state,
                                                    false,
@@ -2215,7 +2181,7 @@ protected:
             clock_gettime(CLOCK_REALTIME, &pMsg->timestamp_);
             pMsg->logPriority_ = logPriority;
             pMsg->tid_ = tid;
-            vsnprintf(pMsg->message_, sizeof(pMsg->message_), format, va);
+            vsnprintf(pMsg->message_.data(), pMsg->message_.size(), format, va);
             this->pushMessage(*pMsg, func);
         }
         //
@@ -2225,12 +2191,7 @@ protected:
                                                                      false,
                                                                      std::memory_order_acquire)) {
             if (this->reserveMessage(pMsg, func)) {
-                pMsg->timestamp_ = signalHandlerLoggedMessage_.timestamp_;
-                pMsg->logPriority_ = signalHandlerLoggedMessage_.logPriority_;
-                pMsg->tid_ = signalHandlerLoggedMessage_.tid_;
-                memcpy(pMsg->message_,
-                       signalHandlerLoggedMessage_.message_,
-                       sizeof(pMsg->message_));
+                *pMsg = signalHandlerLoggedMessage_;
                 this->pushMessage(*pMsg, func);
             }
         }
@@ -2260,8 +2221,8 @@ protected:
                           &signalHandlerLoggedMessage_.timestamp_);
             signalHandlerLoggedMessage_.logPriority_ = logPriority;
             signalHandlerLoggedMessage_.tid_ = tid;
-            vsnprintf(signalHandlerLoggedMessage_.message_,
-                      sizeof(signalHandlerLoggedMessage_.message_),
+            vsnprintf(signalHandlerLoggedMessage_.message_.data(),
+                      signalHandlerLoggedMessage_.message_.size(),
                       format,
                       va);
             addedSignalHandlerLoggedMessage_.store(true,
@@ -2324,40 +2285,45 @@ protected:
         bool flag = keepFlushProcessRunning(true);
         pid_t pid = doubleFork(false, false);
         if (pid < 0) {
-            std::ostringstream ostr;
-            ostr << "Unable to fork flushing process due to occurred issue: ["
-                 << strerror(errno)
-                 << "]";
-            throw std::runtime_error(ostr.str());
+            auto error = std::format("Unable to fork flushing process "
+                                     "due to occurred issue: [{}][{}]",
+                                     errno,
+                                     strerror(errno));
+            throw std::runtime_error(std::move(error));
         }
         if (pid == 0) {
             //
             // Flushing (consumer) process
             ForkedLoggerMessageConsumerSPtr_t flushingProcess;
-            boost::asio::io_service ioService;
+            boost::asio::io_context ioService;
             try {
                 this->segmentData_->resetConsumer(getpid());
-                // fprintf(stderr,
-                //         "%s[%d]: start process\n",
-                //         __FUNCTION__,
-                //         getpid());
-                //
+#ifdef FORKED_LOG_INTERNAL_PRINT
+                fprintf(stderr,
+                        "%s[%d]: start process\n",
+                        __FUNCTION__,
+                        getpid());
+#endif //  FORKED_LOG_INTERNAL_PRINT
                 // It is a good time to set up proper CPU affinity
                 if (cpuAffinityPolicy_) {
                     (*cpuAffinityPolicy_)();
                 }
                 flushingProcess = consumerBuilder(ioService);
-                // fprintf(stderr,
-                //         "%s[%d]: flushingProcess: [%p]",
-                //         __FUNCTION__,
-                //         getpid(),
-                //         flushingProcess);
+#ifdef FORKED_LOG_INTERNAL_PRINT
+                fprintf(stderr,
+                        "%s[%d]: flushingProcess: [%p]",
+                        __FUNCTION__,
+                        getpid(),
+                        flushingProcess);
+#endif //  FORKED_LOG_INTERNAL_PRINT
                 flushingProcess->run();
                 ioService.run();
-                // fprintf(stderr,
-                //         "%s[%d]: finish process\n",
-                //         __FUNCTION__,
-                //         getpid());
+#ifdef FORKED_LOG_INTERNAL_PRINT
+                fprintf(stderr,
+                        "%s[%d]: finish process\n",
+                        __FUNCTION__,
+                        getpid());
+#endif //  FORKED_LOG_INTERNAL_PRINT
                 flushingProcess.reset();
             } catch (const std::exception& excp) {
                 fprintf(stderr,
@@ -2386,18 +2352,22 @@ protected:
                 flushingProcess.reset();
                 exit(3);
             }
-            // fprintf(stderr,
-            //         "%s: exit process: [%d]\n",
-            //         __FUNCTION__,
-            //         getpid());
+#ifdef FORKED_LOG_INTERNAL_PRINT
+            fprintf(stderr,
+                    "%s: exit process: [%d]\n",
+                    __FUNCTION__,
+                    getpid());
+#endif //  FORKED_LOG_INTERNAL_PRINT
             exit(0);
         }
 
         //
         // Parent (main) process
-        // fprintf(stderr,
-        //         "Spawned process: [%d]\n",
-        //         pid);
+#ifdef FORKED_LOG_INTERNAL_PRINT
+        fprintf(stderr,
+                "Spawned process: [%d]\n",
+                pid);
+#endif //  FORKED_LOG_INTERNAL_PRINT
         pid_t p = pid;
         keepFlushProcessRunning(flag);
 
@@ -2408,25 +2378,20 @@ protected:
         // std::this_thread::sleep_until(ts);
         std::this_thread::sleep_for(StartUpPeriod);
         if ((p = this->segmentData_->getConsumer()) <= 0) {
-            std::stringstream os;
-            os << "Unable to start daemonized Forked Logger flushing process properly: "
-               << "expected flushing process id ["
-               << pid
-               << "], read from shared segment: ["
-               << p
-               << "]";
-            throw std::runtime_error(os.str());
+            auto error = std::format("Unable to start daemonized Forked Logger flushing process properly: "
+                                     "expected flushing process id [{}] read from shared segment: [{}]",
+                                     pid,
+                                     p);
+            throw std::runtime_error(std::move(error));
         }
         if (kill(p, 0) != 0) {
-            std::stringstream os;
-            os << "Unable to get known if flushing process ["
-               << p
-               << "] (expected value: ["
-               << pid
-               << "]) has started properly due to occurred issue: ["
-               << strerror(errno)
-               << "]";
-            throw std::runtime_error(os.str());
+            auto error = std::format("Unable to get known if flushing process [{}] "
+                                     "(expected value: [{}]) has started properly due to occurred issue: [{}][{}]",
+                                     p,
+                                     pid,
+                                     errno,
+                                     strerror(errno));
+            throw std::runtime_error(std::move(error));
         }
     }
 
@@ -2459,7 +2424,7 @@ protected:
     //! Flush period flushing (Mesage Consumer) process extracts posted messages
     //! and puts them to the destination (file, stream, etc.)
     //!
-    boost::posix_time::time_duration flushPeriod_;
+    ForkedLogTraits::FlushPeriod_t flushPeriod_;
 
     //!
     //! Signal used to stop fluhing process running
@@ -2510,11 +2475,6 @@ protected:
     template <class LoggerImplType> friend class ForkedLoggerWrapper;
 };
 
-template <std::size_t MessageLength> const std::size_t ForkedLogger<MessageLength>::MaxMessageLength = MessageLength;
-// template <std::size_t MessageLength> const std::size_t ForkedLogger<MessageLength>::StartUpPeriod = 500000;
-template <std::size_t MessageLength> const std::chrono::duration<std::size_t> ForkedLogger<MessageLength>::StartUpPeriod(1);
-template <std::size_t MessageLength> const Defender::Common::tid_t ForkedLogger<MessageLength>::TIDUnknown = -1;
-template <std::size_t MessageLength> const std::size_t ForkedLogger<MessageLength>::DefaultAttemptNumber = 50;
 template <std::size_t MessageLength> using ForkedLoggerSPtr = std::shared_ptr<ForkedLogger<MessageLength>>;
 
 //!
@@ -2525,15 +2485,17 @@ template <std::size_t MessageLength> using ForkedLoggerSPtr = std::shared_ptr<Fo
 //! @return string with log priority value in human readable hormat
 //!
 inline const std::string& toString(const Defender::Common::LogPriority& logPriority) {
-    static const std::string str[] = {"EMERG",
-                                      "FATAL",
-                                      "ALERT",
-                                      "CRIT",
-                                      "ERROR",
-                                      "WARN",
-                                      "NOTICE",
-                                      "INFO",
-                                      "DEBUG"};
+    static constexpr std::array<std::string, 9> str = {
+        "EMERG",
+        "FATAL",
+        "ALERT",
+        "CRIT",
+        "ERROR",
+        "WARN",
+        "NOTICE",
+        "INFO",
+        "DEBUG"
+    };
 
     return str[toIntegral(logPriority) - 0x1100];
 }

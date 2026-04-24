@@ -3,7 +3,6 @@
 // Created	:Wed Dec 16 16:41:54 2020
 #pragma once
 #include "Defender/Types.h"
-// #include <boost/container_hash/hash.hpp>
 #include <boost/functional/hash.hpp>
 #include <unordered_map>
 
@@ -31,11 +30,6 @@ private:
     //!
     class UDPEndPointHash {
     public:
-        UDPEndPointHash() = default;
-        UDPEndPointHash(const UDPEndPointHash&) = default;
-        UDPEndPointHash(UDPEndPointHash&&) = default;
-        ~UDPEndPointHash() = default;
-
         //!
         //! @brief Calculate hash value to passed UDP End Point data
         //!        (IP address & UDP port)
@@ -59,7 +53,6 @@ private:
     using Collection_t = std::unordered_map<Defender::Tools::UDPEndPoint_t,
                                             Defender::UDPCollectionData,
                                             UDPEndPointHash>;
-
 public:
     //!
     //! @typedef DataCollectionIterator_t

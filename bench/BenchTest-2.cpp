@@ -7,7 +7,8 @@
 #include <chrono>
 #include <algorithm>
 #include <iostream>
-#include <boost/filesystem.hpp>
+#include <filesystem>
+#include <format>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -18,7 +19,7 @@ const std::size_t Threads = 1;
 const std::size_t QueueSize = 8 * 1024;
 
 const std::string sharedMemorySegmentNamePrefix = "bench-test-shared-memory-segment-";
-const std::string sharedMemorySegmentName = sharedMemorySegmentNamePrefix + boost::lexical_cast<std::string>(getpid());
+const std::string sharedMemorySegmentName = sharedMemorySegmentNamePrefix + std::format("{}", getpid());
 const std::string logSource = "bench-test-2";
 const std::string logFileName = "/tmp/forked-logger-bench-test.2.log";
 
@@ -32,7 +33,7 @@ using FileLoggerUPtr_t = std::unique_ptr<FileLogger_t>;
 using Duration_t = std::chrono::high_resolution_clock::duration;
 using DurationVector_t = std::vector<Duration_t>;
 using ResultDurationVector_t = std::vector<DurationVector_t>;
-using ThreadVector_t = std::vector<std::thread>;
+using ThreadVector_t = std::vector<std::jthread>;
 
 //
 // Number of FORKED_LOG_xxx operations invioked in the test
@@ -70,7 +71,7 @@ void doTests(FileLoggerPtr_t pLogger,
 
 int main(const int argC, const char** argV) {
     namespace po = boost::program_options;
-    namespace fs = boost::filesystem;
+    namespace fs = std::filesystem;
     int retCode = SUCCESS;
     po::variables_map vm;
 
@@ -131,10 +132,12 @@ int main(const int argC, const char** argV) {
         for (std::size_t i = 0; i < tNumber; i++) {
             DurationVector_t * pTs = &tts[i];
             FileLoggerPtr_t pL = pLogger.get();
-            threads.push_back(std::thread([=]() {
+            threads.emplace_back([=](std::stop_token st) {
+                (void)st;
                 doTests(pL, iNumber, pTs);
-            }));
-}
+            });
+        }
+
 
         while (threads.empty() == false) {
             ThreadVector_t::value_type& pT = *(threads.begin());

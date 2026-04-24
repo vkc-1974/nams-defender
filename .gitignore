@@ -5,13 +5,15 @@
 Makefile
 Makefile.in
 configure
+configure~
 stamp-h1
 DefenderConfigure.h.in
 DefenderConfigure.h.in~
 DefenderConfigure.h
 *.spec
 aclocal.m4
-m4/*.m4
+m4/lt*.m4
+m4/libtool.m4
 autom4te.cache/*
 compile
 config.guess
@@ -37,4 +39,7 @@ defender.conf
 etc/rc.d/init.d/defenderd
 namsdefender-*.tar.gz
 tmpfiles.d/defenderd.conf
-
+systemd/system/defenderd.service
+*.tar.xz
+*.tar.gz
+bench-test-*

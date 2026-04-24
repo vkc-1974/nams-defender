@@ -7,6 +7,7 @@
 #include <exception>
 #include <unistd.h>
 #include <fstream>
+#include <filesystem>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -15,13 +16,13 @@ using namespace Defender::Tools;
 namespace Defender {
 namespace Tools {
 int daemonize(const AppFunction_t appFunction,
-              const boost::filesystem::path& pidFileName) {
+              const std::filesystem::path& pidFileName) {
     int retCode = SUCCESS;
 
     //
     // Remove pid file
     if (!pidFileName.empty()) {
-        boost::filesystem::remove(boost::filesystem::absolute(pidFileName));
+        std::filesystem::remove(std::filesystem::absolute(pidFileName));
     }
 
     GL_FORKED_START_DAEMONIZE_PARENT(false);
@@ -39,7 +40,7 @@ int daemonize(const AppFunction_t appFunction,
             //
             // Write pid into pid file
             if (!pidFileName.empty()) {
-                std::ofstream pidFile(boost::filesystem::absolute(pidFileName).string().c_str(),
+                std::ofstream pidFile(std::filesystem::absolute(pidFileName).string().c_str(),
                                       std::ofstream::out | std::ofstream::trunc);
                 pidFile << getpid();
             }
@@ -74,7 +75,7 @@ int daemonize(const AppFunction_t appFunction,
                             getpid(),
                             retCode);
         if (!pidFileName.empty()) {
-            boost::filesystem::remove(boost::filesystem::absolute(pidFileName));
+            std::filesystem::remove(std::filesystem::absolute(pidFileName));
         }
     } else {
         GL_FORKED_COMPLETE_DAEMONIZE_PARENT(true);

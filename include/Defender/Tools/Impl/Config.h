@@ -4,6 +4,7 @@
 #pragma once
 #include "Defender/Common/ForkedLog.h"
 #include "Defender/Tools/Tools.h"
+#include <format>
 #include <list>
 
 namespace Defender {
@@ -35,13 +36,10 @@ template <class Type> const Type getAttrValue(const Defender::Tools::ConfigTree_
                                               const std::string& childAttrName) {
     Defender::Tools::ConfigTree_t::const_assoc_iterator pItem = parentSection.second.find(childNodeName);
     if (pItem == parentSection.second.not_found()) {
-        std::ostringstream os;
-        os << "Element ["
-           << childNodeName
-           << "] is absent in ["
-           << parentSection.first
-           << "] section";
-        GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+        auto error = std::format("Element [{}] is absent in [{}] section",
+                                 childNodeName,
+                                 parentSection.first);
+        GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
     }
     std::string xpath = std::string("<xmlattr>.") + childAttrName;
     return pItem->second.get<Type>(xpath);
@@ -74,13 +72,10 @@ template <class Type> const Type getAttrValue(const Defender::Tools::ConfigTree_
                                               const Type& defaultValue) {
     Defender::Tools::ConfigTree_t::const_assoc_iterator pItem = parentSection.second.find(childNodeName);
     if (pItem == parentSection.second.not_found()) {
-        std::ostringstream os;
-        os << "Element ["
-           << childNodeName
-           << "] is absent in ["
-           << parentSection.first
-           << "] section";
-        GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+        auto error = std::format("Element [{}] is absent in [{}] section",
+                                 childNodeName,
+                                 parentSection.first);
+        GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
     }
     std::string xpath = std::string("<xmlattr>.") + childAttrName;
     return pItem->second.get<Type>(xpath, defaultValue);
@@ -223,10 +218,10 @@ namespace Configuration {
 //!
 class Sections {
 public:
-    static const char* Logger;
-    static const char* SIPProcessor;
-    static const char* DBConnection;
-    static const char* Listener;
+    static constexpr std::string_view Logger = "logger";
+    static constexpr std::string_view SIPProcessor = "sip-processor";
+    static constexpr std::string_view DBConnection = "db-connection";
+    static constexpr std::string_view Listener = "listener";
 };
 
 //!
@@ -239,29 +234,29 @@ public:
 //!
 class Attributes {
 public:
-    static const char* Type;
-    static const char* Truncate;
-    static const char* Priority;
-    static const char* Clock;
-    static const char* LocalTime;
-    static const char* ThreadId;
-    static const char* Id;
-    static const char* ShMemSegmentName;
-    static const char* MsgLength;
-    static const char* QueueSize;
-    static const char* FlushPeriod;
-    static const char* StopSignal;
-    static const char* CPUAffinity;
-    static const char* CPUs;
-    static const char* Number;
-    static const char* IPv4;
-    static const char* Protocol;
-    static const char* Port;
-    static const char* BufferLength;
-    static const char* BufferPoolSize;
-    static const char* Timeout;
-    static const char* SocketReadBufferSize;
-    static const char* IdlePeriod;
+    static constexpr std::string_view Type = "type";
+    static constexpr std::string_view Truncate = "truncate";
+    static constexpr std::string_view Priority = "priority";
+    static constexpr std::string_view Clock = "clock";
+    static constexpr std::string_view LocalTime = "local_time";
+    static constexpr std::string_view ThreadId = "thread_id";
+    static constexpr std::string_view Id = "id";
+    static constexpr std::string_view ShMemSegmentName = "sh_mem_segment_name";
+    static constexpr std::string_view MsgLength = "msg_length";
+    static constexpr std::string_view QueueSize = "queue_size";
+    static constexpr std::string_view FlushPeriod = "flush_period";
+    static constexpr std::string_view StopSignal = "stop_signal";
+    static constexpr std::string_view CPUAffinity = "cpu_afinity";
+    static constexpr std::string_view CPUs = "cpus";
+    static constexpr std::string_view Number = "number";
+    static constexpr std::string_view IPv4 = "ipv4";
+    static constexpr std::string_view Protocol = "protocol";
+    static constexpr std::string_view Port = "port";
+    static constexpr std::string_view BufferLength = "buffer_length";
+    static constexpr std::string_view BufferPoolSize = "buffer_pool_size";
+    static constexpr std::string_view Timeout = "timeout";
+    static constexpr std::string_view SocketReadBufferSize = "read_buffer";
+    static constexpr std::string_view IdlePeriod = "idle_period";
 };
 
 //!
@@ -274,10 +269,10 @@ public:
 //!
 class Values {
 public:
-    static const char* Yes;
-    static const char* No;
-    static const char* True;
-    static const char* False;
+    static constexpr std::string_view Yes = "y";
+    static constexpr std::string_view No = "n";
+    static constexpr std::string_view True = "true";
+    static constexpr std::string_view False = "false";
 };
 
 }  // namespace Configuration

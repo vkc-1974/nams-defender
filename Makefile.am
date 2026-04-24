@@ -1,4 +1,4 @@
-##ACLOCAL_AMFLAGS = "-Im4"
+ACLOCAL_AMFLAGS = "-Im4"
 SUBDIRS = systemd etc tmpfiles.d include src test bench
 
 dist_doc_DATA = \
@@ -10,7 +10,8 @@ dist_doc_DATA = \
 	NEWS
 
 dist_noinst_DATA = \
-	NAMSDefender.spec
+	NAMSDefender.spec \
+	m4/ax_library_versioning.m4
 
 @DX_RULES@
 

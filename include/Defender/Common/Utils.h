@@ -4,7 +4,7 @@
 #pragma once
 #include "Defender/Common/Types.h"
 #include <boost/property_tree/ptree.hpp>
-#include <boost/filesystem.hpp>
+#include <filesystem>
 #include <type_traits>
 #include <deque>
 #include <set>

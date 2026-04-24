@@ -7,6 +7,7 @@
 #include <boost/exception/diagnostic_information.hpp>
 #include <iostream>
 #include <unistd.h>
+#include <filesystem>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -14,7 +15,7 @@ using namespace Defender::Tools;
 
 int main(const int argC, const char** argV) {
     namespace po = boost::program_options;
-    namespace fs = boost::filesystem;
+    namespace fs = std::filesystem;
 
     int retCode = SUCCESS;
     po::options_description options("NAMS Defender service options");

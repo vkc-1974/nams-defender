@@ -4,8 +4,9 @@
 #pragma once
 #include "Defender/Common/Types.h"
 #include <boost/property_tree/xml_parser.hpp>
-#include <boost/filesystem.hpp>
+#include <list>
 #include <functional>
+#include <filesystem>
 
 //!
 //! @defgroup xml_processing XML processing routines
@@ -70,7 +71,7 @@ using ConfigProcessorList_t = std::list<ConfigProcessor_t>;
 //!      * @ref Defender::Tools::extractDBConectionConfiguration
 //!      * @ref Defender::Tools::extractSIPProcessorConfiguration
 //!
-void processConfiguration(const boost::filesystem::path& cfgFileName,
+void processConfiguration(const std::filesystem::path& cfgFileName,
                           const ConfigProcessorList_t& cfgProcessorList);
 
 //!
@@ -87,7 +88,7 @@ void processConfiguration(const boost::filesystem::path& cfgFileName,
 //! @return an ineteger value to be returned into calling environment (shell)
 //!
 int daemonize(const AppFunction_t appFunction,
-              const boost::filesystem::path& pidFileName);
+              const std::filesystem::path& pidFileName);
 
 }  // namespace Tools
 }  // namespace Defender

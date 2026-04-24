@@ -20,7 +20,7 @@ using namespace Defender::Common;
 namespace bip = boost::interprocess;
 
 namespace {
-const boost::posix_time::nanoseconds testNanoseconds(10);
+const std::chrono::nanoseconds testNanoseconds(10);
 
 using tid_t = std::size_t;
 
@@ -61,14 +61,14 @@ using QueueValuCountPair_t = std::pair<QueueValue, std::size_t>;
 using QueueValuCountPairVector_t = std::vector<QueueValuCountPair_t>;
 using ResultMap_t = std::unordered_map<tid_t, QueueValuCountPair_t>;
 
-using AlignedNodeStorage_t = AlignedMPMCBQueueNode<QueueValue>::AlignedNodeStorage_t;
+using AlignedNodeStorage_t = AlignedMPMCBQueueNodeStraights<QueueValue>::AlignedNodeStorage_t;
 using ShMemQueueAllocator = bip::allocator<AlignedNodeStorage_t,
                                            bip::managed_shared_memory::segment_manager>;
 
 using QueueStd_t = Defender::Common::MPMCBoundedQueue2<QueueValue>;
 using QueueShMem_t = Defender::Common::MPMCBoundedQueue2<QueueValue, ShMemQueueAllocator>;
 
-using ThreadVector_t = std::vector<std::thread>;
+using ThreadVector_t = std::vector<std::jthread>;
 
 const std::size_t Capacity = 32 * 1024;
 const std::size_t Iterations = 16 * 4 * Capacity + 17731;
@@ -294,7 +294,8 @@ BOOST_AUTO_TEST_CASE(test_case_2) {
     using QueueShMemAllocator_t = bip::allocator<Queue_t, bip::managed_shared_memory::segment_manager>;
 
     ShMemRemove shMemRemove;
-    const std::size_t ShMemSegmentSize = Defender::Common::calculateQueueSize<Queue_t>(Capacity) + 1024;
+    ///// const std::size_t ShMemSegmentSize = Defender::Common::calculateQueueSize<Queue_t>(Capacity) + 1024;
+    constexpr std::size_t ShMemSegmentSize = Queue_t::calculateStorageSize(Capacity) + 1024;
 
     BOOST_TEST_MESSAGE("Queue item size: ["
                        << sizeof(Queue_t::Type_t)

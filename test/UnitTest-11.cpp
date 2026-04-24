@@ -7,14 +7,15 @@
 #include "Defender/Common/ForkedLog.h"
 #include <boost/test/unit_test.hpp>
 #include <functional>
+#include <filesystem>
 
 using namespace Defender;
 using namespace Defender::Common;
 using namespace Defender::Tools;
 
 namespace {
-const boost::posix_time::nanoseconds testNanoseconds(10);
-const boost::filesystem::path CfgRootDir = TEST_DATA_DIR;
+const std::chrono::nanoseconds testNanoseconds(10);
+const std::filesystem::path CfgRootDir = TEST_DATA_DIR;
 
 const std::string InviteMsg_01 =
     "INVITE sip:001234567890@10.135.0.1:5060;user=phone SIP/2.0\r\n"
@@ -120,7 +121,9 @@ private:
 
 const std::string Fixture::HostName = "localhost";
 const std::string Fixture::SharedMemorySegmentNamePrefix = "unit-test-shared-memory-segment-";
-const std::string Fixture::SharedMemorySegmentName = Fixture::SharedMemorySegmentNamePrefix + boost::lexical_cast<std::string>(getpid());
+const std::string Fixture::SharedMemorySegmentName = std::format("{}{}",
+                                                                 Fixture::SharedMemorySegmentNamePrefix,
+                                                                 getpid());
 const std::string Fixture::LogSource = "unit-test-6";
 const std::string Fixture::Destination = "stderr";
 const LogPriority Fixture::LogPriorityValue = LogPriority::/*Info*/ Debug;

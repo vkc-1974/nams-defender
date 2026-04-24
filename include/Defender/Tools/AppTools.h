@@ -5,6 +5,7 @@
 #include "Defender/Tools/LogCfgTools.h"
 #include "Defender/Tools/SIPProcessorCfgTools.h"
 #include "Defender/Tools/DBConnectionCfgTools.h"
+#include <filesystem>
 
 //!
 //! @defgroup defender_app Defender Application specific data structures and routines
@@ -63,7 +64,7 @@ struct AppConfiguration {
 
 int runApp(const AppConfiguration& appCfg,
            const bool noDaemonize,
-           const boost::filesystem::path& pidFile);
+           const std::filesystem::path& pidFile);
 
 }  // namespace Tools
 }  // namespace Defender

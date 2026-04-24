@@ -4,6 +4,7 @@
 #pragma once
 #include "Defender/Common/Types.h"
 #include <atomic>
+#include <new>
 #include <type_traits>
 #include <stdexcept>
 
@@ -30,6 +31,27 @@ namespace Common {
 //!
 //! @ingroup forked_logger
 //!
+//! @brief Aligned storage data type
+//!
+//! @tparam Type data type to be kept in the storage
+//!
+template <class Type> struct alignas(alignof(Type)) AlignedStorage {
+    std::byte data_[sizeof(Type)];
+
+    inline Type& value() noexcept
+    {
+        return *std::launder(reinterpret_cast<Type*>(data_));
+    }
+
+    inline const Type& value() const noexcept
+    {
+        return *std::launder(reinterpret_cast<const Type*>(data_));
+    }
+};
+
+//!
+//! @ingroup forked_logger
+//!
 //! @brief  MPMC Lock-Free Queue element type
 //!
 //! @tparam Type data type to be kept in the queue
@@ -51,9 +73,11 @@ template <class Type> struct MPMCBQueueNode {
 //!
 //! @ingroup forked_logger
 //!
-//! @brief MPMC Lock-Free Queue aligned element type
+//! @brief MPMC Lock-Free Queue aligned element type straits
 //!
-template <class Type> struct AlignedMPMCBQueueNode: public MPMCBQueueNode<Type> {
+//! @tparam Type data type to be kept in the queue
+//!
+template <class Type> struct AlignedMPMCBQueueNodeStraights {
     //!
     //! MPMC Queue element content type
     //!
@@ -67,12 +91,12 @@ template <class Type> struct AlignedMPMCBQueueNode: public MPMCBQueueNode<Type> 
     //!
     //! MPMC Queue aligned element type
     //!
-    using AlignedNodeStorage_t = typename std::aligned_storage<sizeof(Node_t),
-                                                               std::alignment_of<Node_t>::value>::type;
+    using AlignedNodeStorage_t = AlignedStorage<Node_t>;
+
     //!
     //! Memory allocator used to manage MPMC Queue elements
     //!
-    using AlignedMPMCBQueueNodeAllocator_t = std::allocator<AlignedNodeStorage_t>;
+    using AlignedNodeStorageAllocator_t = std::allocator<AlignedNodeStorage_t>;
 };
 
 //!
@@ -90,28 +114,28 @@ template <class Type> struct AlignedMPMCBQueueNode: public MPMCBQueueNode<Type> 
 //! @tparam Allocator allocator to allocate memory segment where queue is placed
 //!
 template <class Type,
-          class Allocator = typename AlignedMPMCBQueueNode<Type>::AlignedMPMCBQueueNodeAllocator_t>
+          class AlignedNodeStorageAllocator = typename AlignedMPMCBQueueNodeStraights<Type>::AlignedNodeStorageAllocator_t>
 class MPMCBoundedQueue2 {
 public:
     //!
     //! MPMC Queue element content type
     //!
-    using Type_t = Type;
+    using Type_t = typename AlignedMPMCBQueueNodeStraights<Type>::Type_t;
 
     //!
     //! MPMC Queue aligned element type
     //!
-    using Node_t = typename AlignedMPMCBQueueNode<Type>::Node_t;
+    using Node_t = typename AlignedMPMCBQueueNodeStraights<Type>::Node_t;
 
     //!
     //! MPMC Queue aligned content storage
     //!
-    using AlignedNodeStorage_t = typename AlignedMPMCBQueueNode<Type>::AlignedNodeStorage_t;
+    using AlignedNodeStorage_t = typename AlignedMPMCBQueueNodeStraights<Type>::AlignedNodeStorage_t;
 
     //!
     //! Memory allocator used to manage MPMC Queue elements
     //!
-    using AlignedMPMCBQueueNodeAllocator_t = Allocator;
+    using AlignedNodeStorageAllocator_t = AlignedNodeStorageAllocator;
 
     MPMCBoundedQueue2() = delete;
 
@@ -122,19 +146,17 @@ public:
     //! @param[in] allocator allacator used to manage queue elements
     //!
     inline MPMCBoundedQueue2(const std::size_t capacity,
-                             const AlignedMPMCBQueueNodeAllocator_t& allocator = AlignedMPMCBQueueNodeAllocator_t())
+                             const AlignedNodeStorageAllocator_t& allocator = AlignedNodeStorageAllocator_t())
         : capacity_(capacity),
           idxMask_(capacity - 1),
           queue_(nullptr),
           headSeq_(0),
           tailSeq_(0),
           allocator_(allocator) {
-        MPMCBoundedQueue2<Type, Allocator>::checkCapacity(capacity);
+        MPMCBoundedQueue2<Type, AlignedNodeStorageAllocator_t>::checkCapacity(capacity);
         queue_ = allocator_.allocate(capacity);
-
         for (std::size_t i = 0; i < capacity_; i++) {
-            auto& q = reinterpret_cast<Node_t&>(queue_[i]);
-
+            auto& q = queue_[i].value();
             q.seq_.store(i, std::memory_order_relaxed);
         }
     }
@@ -150,7 +172,7 @@ public:
     //!
     //! @param[in] allocator allocator used to manage queue elements
     //!
-    inline MPMCBoundedQueue2(const AlignedMPMCBQueueNodeAllocator_t& allocator)
+    inline MPMCBoundedQueue2(const AlignedNodeStorageAllocator_t& allocator)
         : allocator_(allocator) {
     }
 
@@ -160,12 +182,32 @@ public:
         allocator_.deallocate(queue_, capacity_);
     }
 
-    MPMCBoundedQueue2(const MPMCBoundedQueue2<Type, Allocator>&) = delete;
-    MPMCBoundedQueue2(MPMCBoundedQueue2<Type, Allocator>&&) = delete;
-    MPMCBoundedQueue2<Type, Allocator>&
-    operator=(const MPMCBoundedQueue2<Type, Allocator>&) = delete;
-    MPMCBoundedQueue2<Type, Allocator>&
-    operator=(MPMCBoundedQueue2<Type, Allocator>&&) = delete;
+    MPMCBoundedQueue2(const MPMCBoundedQueue2<Type, AlignedNodeStorageAllocator_t>&) = delete;
+    MPMCBoundedQueue2(MPMCBoundedQueue2<Type, AlignedNodeStorageAllocator_t>&&) = delete;
+    MPMCBoundedQueue2<Type, AlignedNodeStorageAllocator_t>&
+    operator=(const MPMCBoundedQueue2<Type, AlignedNodeStorageAllocator_t>&) = delete;
+    MPMCBoundedQueue2<Type, AlignedNodeStorageAllocator_t>&
+    operator=(MPMCBoundedQueue2<Type, AlignedNodeStorageAllocator_t>&&) = delete;
+
+    //!
+    //! @brief Calculate storage segment length MPMC Lock-Free Queue instance takes
+    //!
+    //! @tparam Queue Queue Type
+    //! @param[in] capacity queue capacity
+    //!
+    //! @return data segment size (in byes)
+    //!
+    static constexpr std::size_t calculateStorageSize(const std::size_t capacity) noexcept
+    {
+        //
+        // Queue capacity must be a power of 2 and non-zero
+        assert(capacity != 0 && (capacity & (capacity - 1)) == 0);
+
+        const std::size_t queueHeaderSize = sizeof(MPMCBoundedQueue2);
+        const std::size_t queueBodySize = capacity * sizeof(AlignedNodeStorage_t);
+
+        return queueHeaderSize + queueBodySize;
+    }
 
     //!
     //! @brief Push a value into the queue
@@ -174,7 +216,7 @@ public:
     //!
     //! @return `true` if new item has been pushed into the queue properly;
     //!         `false` if push operation could not be done; calling routine
-    //!         should be repeaed once again
+    //!         should try it again in a while
     //!
     inline bool push(const Type_t& value) {
         //
@@ -185,7 +227,7 @@ public:
         std::size_t headSeq = headSeq_.load(std::memory_order_relaxed);
 
         while (true) {
-            auto& node = reinterpret_cast<Node_t&>(queue_[headSeq & idxMask_]);
+            auto& node = queue_[headSeq & idxMask_].value();
             std::size_t nodeSeq = node.seq_.load(std::memory_order_acquire);
 
             std::intptr_t dif = (std::intptr_t) nodeSeq - (std::intptr_t) headSeq;
@@ -242,7 +284,7 @@ public:
         std::size_t tailSeq = tailSeq_.load(std::memory_order_relaxed);
 
         while (true) {
-            auto& node = reinterpret_cast<Node_t&>(queue_[tailSeq & idxMask_]);
+            auto& node = queue_[tailSeq & idxMask_].value();
             std::size_t nodeSeq = node.seq_.load(std::memory_order_acquire);
             std::intptr_t dif = (std::intptr_t) nodeSeq - (std::intptr_t)(tailSeq + 1);
 
@@ -333,7 +375,7 @@ private:
     //!
     //! Pointer to MPMC Queue body
     //!
-    typename AlignedMPMCBQueueNodeAllocator_t::pointer queue_;
+    typename std::allocator_traits<AlignedNodeStorageAllocator_t>::pointer queue_;
 
     //!
     //! Cache Line Pad
@@ -363,7 +405,7 @@ private:
     //!
     //! Memory allocator to prepare queue body
     //!
-    AlignedMPMCBQueueNodeAllocator_t allocator_;
+    AlignedNodeStorageAllocator_t allocator_;
 
     //!
     //! Cache Line Pad
@@ -371,21 +413,7 @@ private:
     CacheLinePad_t pad5_;
 };
 
-//!
-//! @brief Calculate storage segment length where MPMC Lock-Free Queue insrance
-//!        can be placed into
-//!
-//! @tparam Queue Queue Type
-//! @param[in] capacity queue capacity
-//!
-//! @return data segment size (in byes)
-//!
-template <class Queue> std::size_t calculateQueueSize(const std::size_t capacity) {
-    const std::size_t queueHeaderSize = sizeof(typename std::aligned_storage<sizeof(Queue), std::alignment_of<Queue>::value>::type);
-    const std::size_t queueBodySize = capacity * sizeof(typename Queue::AlignedNodeStorage_t);
-    return queueHeaderSize + queueBodySize;
-}
-
+#if 0
 //!
 //! @ingroup common
 //!
@@ -410,7 +438,7 @@ public:
     //!
     //! Max number of elements collected in the queue
     //!
-    static const std::size_t MaxQueueSize;
+    static constexpr std::size_t MaxQueueSize = Size;
 
     //!
     //! @brief Constructor
@@ -451,7 +479,7 @@ public:
             Node_t& node = queue_[headSeq & IdxMask];
             std::size_t nodeSeq = node.seq_.load(std::memory_order_acquire);
 
-            std::intptr_t dif = (std::intptr_t) nodeSeq - (intptr_t) headSeq;
+            std::intptr_t dif = (std::intptr_t) nodeSeq - (std::intptr_t) headSeq;
 
             //
             // If the slot pointed by queue head has the same value as queue head
@@ -566,7 +594,7 @@ private:
     using AlignedNode_t = typename std::aligned_storage<sizeof(Node_t),
                                                         std::alignment_of<Node_t>::value>::type;
 
-    static const std::size_t IdxMask;
+    static constexpr std::size_t IdxMask = MaxQueueSize - 1;
 
     //!
     //! Cache line,
@@ -621,8 +649,7 @@ private:
     CacheLinePad_t pad4_;
 };
 
-template <class Type, std::size_t Size> const std::size_t MPMCBoundedQueue<Type, Size>::MaxQueueSize = Size;
-template <class Type, std::size_t Size> const std::size_t MPMCBoundedQueue<Type, Size>::IdxMask = Size - 1;
+#endif //  0
 
 }  // namespace Common
 }  // namespace Defender

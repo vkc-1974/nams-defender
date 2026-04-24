@@ -4,6 +4,7 @@
 #pragma once
 #include "Defender/Tools/Tools.h"
 #include <vector>
+#include <filesystem>
 
 namespace Defender {
 namespace Tools {
@@ -35,16 +36,19 @@ namespace Tools {
 //!
 struct SIPProcessorConfig {
     using AddressDataVector_t = std::vector<Defender::Common::AddressData_t>;
-    static const std::size_t DefaultNumber;
-    static const std::size_t DefaulBufferLength;
-    static const std::size_t DefaultBufferPoolSize;
-    static const std::size_t DefaultSocketReadBufferSize;
-    static const boost::posix_time::time_duration DefaultRequestProcessingTimeout;
-    static const Defender::Common::Protocol_t DefaultProtocol;
+    using TimeoutValue_t = std::chrono::microseconds;
+
+    static constexpr std::size_t DefaultNumber = 1;
+    static constexpr std::size_t DefaulBufferLength = 1024;
+    static constexpr std::size_t DefaultBufferPoolSize = 32;
+    static constexpr std::size_t DefaultSocketReadBufferSize = 0;
+    static constexpr TimeoutValue_t DefaultRequestProcessingTimeout{100};
+    static constexpr Defender::Common::Protocol_t DefaultProtocol = Defender::Common::Protocol_t::UDP;
+
     std::size_t number_;
     std::size_t bufferLength_;
     std::size_t bufferPoolSize_;
-    boost::posix_time::time_duration requestProcessingTimeout_;
+    TimeoutValue_t requestProcessingTimeout_;
     std::size_t socketReadBufferSize_;
     AddressDataVector_t bindPoints_;
 };
@@ -68,7 +72,7 @@ struct SIPProcessorConfig {
 //! @param[out] configuration data structure to be populated with extracted
 //!                           options
 //!
-void extractSIPProcessorConfiguration(const boost::filesystem::path& cfgFileName,
+void extractSIPProcessorConfiguration(const std::filesystem::path& cfgFileName,
                                       const Defender::Tools::ConfigTree_t& cfgTree,
                                       SIPProcessorConfig& configuration);
 

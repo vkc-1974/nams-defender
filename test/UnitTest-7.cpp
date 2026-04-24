@@ -11,10 +11,12 @@ using namespace Defender;
 using namespace Defender::Common;
 
 namespace {
-const boost::posix_time::nanoseconds testNanoseconds(10);
+const std::chrono::nanoseconds testNanoseconds(10);
 
 const std::string sharedMemorySegmentNamePrefix = "unit-test-shared-memory-segment-";
-const std::string sharedMemorySegmentName = sharedMemorySegmentNamePrefix + boost::lexical_cast<std::string>(getpid());
+const std::string sharedMemorySegmentName = std::format("{}{}",
+                                                        sharedMemorySegmentNamePrefix,
+                                                        getpid());
 const std::string logSource = "unit-test-7";
 
 const int StopSignal = SIGTERM;
@@ -99,7 +101,7 @@ BOOST_AUTO_TEST_CASE(test_case_1) {
     LogTraits logTraits(logSource, logPriority, logOptions);
     ForkedLogTraits forkedLogTraits(hostName, sharedMemorySegmentName);
 
-    forkedLogTraits.flushPeriod_ = boost::posix_time::seconds(1);
+    forkedLogTraits.flushPeriod_ = ForkedLogTraits::FlushPeriod_t(1);
 
     cleanForkedLoggerEnv(forkedLogTraits);
 
@@ -164,7 +166,7 @@ BOOST_AUTO_TEST_CASE(test_case_2) {
     LogTraits logTraits(logSource, logPriority, logOptions);
     ForkedLogTraits forkedLogTraits(hostName, sharedMemorySegmentName);
 
-    forkedLogTraits.flushPeriod_ = boost::posix_time::seconds(1);
+    forkedLogTraits.flushPeriod_ = ForkedLogTraits::FlushPeriod_t(1);
 
     cleanForkedLoggerEnv(forkedLogTraits);
 

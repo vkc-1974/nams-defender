@@ -3,7 +3,6 @@
 // Created	:Wed Dec  2 13:45:56 2020
 #include "Defender/DefenderApp.h"
 #include <algorithm>
-#include <sstream>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -187,7 +186,7 @@ void DefenderApplication::publishResponse(const UDPSocketSPtr_t udpSocket,
                                           const SIPResponseMessageSPtr_t sipResponse,
                                           const std::size_t attempt /*= 1*/) {
     //
-    // This method is intended to be posted into boost::asio::io_service contex
+    // This method is intended to be posted into boost::asio::io_context contex
     // Due to data consistency reasons just a single response can be
     // retransmitted via a socket instance; if appropriate socket is in busy state
     // the task is reposted to be executed in a while
@@ -202,7 +201,14 @@ void DefenderApplication::publishResponse(const UDPSocketSPtr_t udpSocket,
                             destination->port(),
                             attempt);
         // clang-format on
-        ioService_.post([=]() { publishResponse(udpSocket, destination, sipResponse, attempt + 1); });
+        auto task = [=, this]() {
+            publishResponse(udpSocket,
+                            destination,
+                            sipResponse,
+                            attempt + 1);
+        };
+        boost::asio::post(ioService_,
+                          std::move(task));
         return;
     }
 
@@ -221,7 +227,7 @@ void DefenderApplication::publishResponse(const UDPSocketSPtr_t udpSocket,
     auto udpSocketTimer = memoryPoolUnit_.reserveDeadlineTimerSPtr(ioService_);
     auto cancelFlag = memoryPoolUnit_.reserveAtomicBoolSPtr(false);
 
-    auto ioHandler = [=](const boost::system::error_code& error) {
+    auto ioHandler = [=, this](const boost::system::error_code& error) {
         udpPacketSendHandler(udpSocket,
                              destination,
                              buffer,
@@ -230,7 +236,7 @@ void DefenderApplication::publishResponse(const UDPSocketSPtr_t udpSocket,
                              cancelFlag,
                              error);
     };
-    auto timerHandler = [=](const boost::system::error_code& error) {
+    auto timerHandler = [=, this ](const boost::system::error_code& error) {
         udpSendTimerHandler(udpSocket,
                             destination,
                             udpSocketTimer,
@@ -241,7 +247,7 @@ void DefenderApplication::publishResponse(const UDPSocketSPtr_t udpSocket,
     //
     // Waiting for deadline timer expires (it means time period while a request
     // is received from the peer side)
-    udpSocketTimer->expires_from_now(appConfig_.listCfg_.requestProcessingTimeout_);
+    udpSocketTimer->expires_after(appConfig_.listCfg_.requestProcessingTimeout_);
     udpSocketTimer->async_wait(timerHandler);
 
     udpSocket->socket().async_wait(boost::asio::ip::udp::socket::wait_write,
@@ -253,7 +259,7 @@ void DefenderApplication::doUDPWaitForNextPacket(const UDPSocketSPtr_t& udpSocke
                          "%s",
                          "Set up UDP \"ready for read\" callback");
 
-    auto ioHandler = [=](const boost::system::error_code& error) {
+    auto ioHandler = [=, this](const boost::system::error_code& error) {
         udpPacketReceiveHandler(udpSocket,
                                 error);
     };
@@ -374,14 +380,14 @@ void DefenderApplication::doUDPReadAndProcess(const UDPSocketSPtr_t& udpSocket,
         // timer
         auto udpSocketTimer = memoryPoolUnit_.reserveDeadlineTimerSPtr(ioService_);
 
-        auto timerHandler = [=](const boost::system::error_code& error) {
+        auto timerHandler = [=, this](const boost::system::error_code& error) {
             udpReceiveTimerHandler(udpSocket,
                                    udpSocketTimer,
                                    peerEndPoint,
                                    error);
         };
 
-        udpSocketTimer->expires_from_now(appConfig_.listCfg_.requestProcessingTimeout_);
+        udpSocketTimer->expires_after(appConfig_.listCfg_.requestProcessingTimeout_);
         udpSocketTimer->async_wait(timerHandler);
         //
         // This method is invoked if there is no entry to given peer side entry
@@ -560,15 +566,15 @@ bool DefenderApplication::doUDPReadAndProcess(const UDPSocketSPtr_t& udpSocket,
         udpSocketTimer = memoryPoolUnit_.reserveDeadlineTimerSPtr(ioService_);
     }
 
-    auto timerHandler = [=](const boost::system::error_code& error) {
+    auto timerHandler = [=, this](const boost::system::error_code& error) {
         udpReceiveTimerHandler(udpSocket,
                                udpSocketTimer,
                                peerEndPoint,
                                error);
     };
 
-    udpSocketTimer->expires_from_now(appConfig_.listCfg_.requestProcessingTimeout_);
-    udpSocketTimer->async_wait(timerHandler);
+    udpSocketTimer->expires_after(appConfig_.listCfg_.requestProcessingTimeout_);
+    udpSocketTimer->async_wait(std::move(timerHandler));
 
     return false;
 }
@@ -728,19 +734,20 @@ void DefenderApplication::udpSendTimerHandler(const UDPSocketSPtr_t udpSocket,
 void DefenderApplication::putMessage(const SIPRequestMessageSPtr_t& sipMsg,
                                      const UDPEndPointSPtr_t& source,
                                      const UDPSocketSPtr_t& ioSocket) {
-    auto publisher = [=](const SIPResponseMessageSPtr_t sipResponse) {
-        auto task = [=]() {
-            publishResponse(UDPSocketSPtr_t(ioSocket),
-                            UDPEndPointSPtr_t(source),
+    auto publisher = [=, this](const SIPResponseMessageSPtr_t sipResponse) {
+        auto task = [=, this]() {
+            publishResponse(ioSocket,
+                            source,
                             sipResponse);
         };
-        ioService_.post(task);
+        boost::asio::post(ioService_,
+                          std::move(task));
     };
     putMessage(sipMsg,
                Protocol_t::UDP,
                source->address(),
                source->port(),
-               publisher);
+               std::move(publisher));
 }
 
 }  // namespace Defender

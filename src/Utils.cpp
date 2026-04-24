@@ -9,6 +9,7 @@
 #include "Defender/Common/Utils.h"
 #include <thread>
 #include <exception>
+#include <format>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <string.h>
@@ -44,15 +45,14 @@ public:
 #ifdef __linux__
         if ((pCPUSet_ = CPU_ALLOC(cpuNumber_)) == NULL ||
             (pParentCPUSet_ = CPU_ALLOC(cpuNumber_)) == NULL) {
-            std::ostringstream os;
-            os << "Unable to initialize CPU set unit due to occurred error ["
-               << strerror(errno)
-               << "]";
+            auto error = std::format("Unable to initialize CPU set unit due to occurred error [{}][{}]",
+                                     errno,
+                                     strerror(errno));
             // fprintf(stderr,
             //         "[ERROR][%s]: [%s]\n",
             //         __FUNCTION__,
             //         os.str().c_str());
-            GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+            GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
         }
 
         const size_t size = CPU_ALLOC_SIZE(cpuNumber_);
@@ -62,19 +62,17 @@ public:
         if (sched_getaffinity(getTid(),
                               size,
                               pParentCPUSet_)) {
-            std::ostringstream os;
-            os << "Unable to get CPU affinity of ["
-               << getTid()
-               << "] thread of ["
-               << getpid()
-               << "] process to occurred error ["
-               << strerror(errno)
-               << "]";
+            auto error = std::format("Unable to get CPU affinity of [{}] thread "
+                                     "of [{}] process to occurred error [{}][{}]",
+                                     getTid(),
+                                     getpid(),
+                                     errno,
+                                     strerror(errno));
             // fprintf(stderr,
             //         "[ERROR][%s]: [%s]\n",
             //         __FUNCTION__,
             //         os.str().c_str());
-            GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+            GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
         }
 
         // fprintf(stderr,
@@ -121,21 +119,21 @@ public:
 #ifdef __linux__
         if (pCPUSet_) {
             if (sched_setaffinity(getTid(), CPU_ALLOC_SIZE(cpuNumber_), pCPUSet_)) {
-                std::ostringstream os;
-                os << "Unable to change CPU affinity of ["
-                   << getTid()
-                   << "] thread of ["
-                   << getpid()
-                   << "] process ("
-                   << getTid() << ", " << CPU_ALLOC_SIZE(cpuNumber_) << ", " << std::hex << *((uint64_t*) pCPUSet_)
-                   << ") due to occurred error    ["
-                   << strerror(errno)
-                   << "]";
+                auto error = std::format("Unable to change CPU affinity of [{}] thread "
+                                         "of [{}] process ({}, {}, {:p}) due to occurred "
+                                         "error [{}][{}]",
+                                         getTid(),
+                                         getpid(),
+                                         getTid(),
+                                         CPU_ALLOC_SIZE(cpuNumber_),
+                                         reinterpret_cast<void*>(pCPUSet_),
+                                         errno,
+                                         strerror(errno));
                 // fprintf(stderr,
                 //         "[ERROR][%s]: [%s]\n",
                 //         __FUNCTION__,
                 //         os.str().c_str());
-                GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+                GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
             }
         }
 #else
@@ -158,11 +156,10 @@ public:
           cpuNumber_(std::thread::hardware_concurrency()) {
 #ifdef __linux__
         if ((pCPUSet_ = CPU_ALLOC(cpuNumber_)) == NULL) {
-            std::ostringstream os;
-            os << "Unable to initialize CPU set unit due to occurred error ["
-               << strerror(errno)
-               << "]";
-            GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+            auto error = std::format("Unable to initialize CPU set unit due to occurred error [{}][{}]",
+                                     errno,
+                                     strerror(errno));
+            GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
         }
         const size_t size = CPU_ALLOC_SIZE(cpuNumber_);
         CPU_ZERO_S(size, pCPUSet_);
@@ -190,19 +187,17 @@ public:
 #ifdef __linux__
         if (pCPUSet_) {
             if (sched_setaffinity(getTid(), CPU_ALLOC_SIZE(cpuNumber_), pCPUSet_)) {
-                std::ostringstream os;
-                os << "Unable to set up CPU affinity of ["
-                   << getTid()
-                   << "] thread of ["
-                   << getpid()
-                   << "] process to occurred error ["
-                   << strerror(errno)
-                   << "]";
+                auto error = std::format("Unable to set up CPU affinity of [{}] thread "
+                                         "of [{}] process to occurred error [{}][{}]",
+                                         getTid(),
+                                         getpid(),
+                                         errno,
+                                         strerror(errno));
                 // fprintf(stderr,
                 //         "[ERROR][%s]: [%s]\n",
                 //         __FUNCTION__,
                 //         os.str().c_str());
-                GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+                GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
             }
         }
 #else
@@ -221,8 +216,6 @@ using SetProcessCPUAffinityPolicyUnitSPtr_t = std::shared_ptr<SetProcessCPUAffin
 
 namespace Defender {
 namespace Common {
-
-const std::uint16_t AddressData::PortAny = 0;
 
 const char* toString(const Protocol_t protocol) {
 #ifdef PROTOCOL_DEFS
@@ -290,23 +283,17 @@ pid_t doubleFork(const bool doChDir, const bool doCloseStdStreams) {
     int sv[2] = {-1, -1};
 
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) < 0) {
-        std::ostringstream os;
-        os << "Unable to create a socket pair due to occurred issue ["
-           << errno
-           << "]["
-           << strerror(errno)
-           << "]";
-        GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+        auto error = std::format("Unable to create a socket pair due to occurred issue [{}][{}]",
+                                 errno,
+                                 strerror(errno));
+        GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
     }
 
     if ((pid = fork()) < 0) {
-        std::ostringstream os;
-        os << "Unable to fork new process (fist fork) due to occurred issue ["
-           << errno
-           << "]["
-           << strerror(errno)
-           << "]";
-        GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+        auto error = std::format("Unable to fork new process (fist fork) due to occurred issue [{}][{}]",
+                                 errno,
+                                 strerror(errno));
+        GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
     }
 
     if (pid > 0) {
@@ -320,13 +307,10 @@ pid_t doubleFork(const bool doChDir, const bool doCloseStdStreams) {
             ssize_t res = read(sv[0], p, restSize);
 
             if (res < 0) {
-                std::ostringstream os;
-                os << "Unable to get the second spawned process PID due to occurred issue ["
-                   << errno
-                   << "]["
-                   << strerror(errno)
-                   << "]";
-                GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+                auto error = std::format("Unable to get the second spawned process PID due to occurred issue [{}][{}]",
+                                         errno,
+                                         strerror(errno));
+                GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
             }
 
             restSize -= res;

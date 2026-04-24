@@ -6,6 +6,7 @@
 #include <spdlog/spdlog.h>
 #include <spdlog/async.h>
 #include <spdlog/sinks/basic_file_sink.h>
+#include <filesystem>
 #include "BenchTest.h"
 
 using namespace Defender;
@@ -16,7 +17,7 @@ namespace {
 const std::size_t Iterations = 10;
 const std::size_t Threads = 1;
 const std::size_t QueueSize = 8 * 1024;
-const boost::filesystem::path DestinationDir(".");
+const std::filesystem::path DestinationDir(".");
 
 const std::string logSource = "bench-test-spdlog";
 const std::string logFileName = "spdlog-bench-test.log";
@@ -51,7 +52,7 @@ std::size_t doIteration(spdlog::logger* pLogger,
 
 int main(const int argC, const char** argV) {
     namespace po = boost::program_options;
-    namespace fs = boost::filesystem;
+    namespace fs = std::filesystem;
     int retCode = SUCCESS;
     po::variables_map vm;
 
@@ -59,7 +60,7 @@ int main(const int argC, const char** argV) {
         std::size_t iNumber = 0;
         std::size_t tNumber = 0;
         std::size_t qSize = 0;
-        boost::filesystem::path dDir = "./";
+        std::filesystem::path dDir = "./";
         po::options_description options("SpdLog Logger test application options");
 
         // clang-format off
@@ -73,7 +74,7 @@ int main(const int argC, const char** argV) {
             ("queue,q",
              po::value<std::size_t>(&qSize)->default_value(QueueSize))
             ("dir,d",
-             po::value<boost::filesystem::path>(&dDir)->default_value(DestinationDir));
+             po::value<std::filesystem::path>(&dDir)->default_value(DestinationDir));
 
         po::store(po::parse_command_line(argC, argV, options), vm);
         po::notify(vm);
@@ -87,14 +88,13 @@ int main(const int argC, const char** argV) {
 
         init(tts, iNumber, tNumber);
 
-        // auto flushPeriod = std::chrono::seconds(1);
-        // auto flushPeriod = std::chrono::seconds(1) / (MagicNumber * tNumber);
-        auto flushPeriod = std::chrono::microseconds(1000000) / (MagicNumber * tNumber);
-            
+        ///// auto flushPeriod = std::chrono::microseconds(1000000) / (MagicNumber * tNumber);
+        auto flushPeriod = std::chrono::microseconds(1000000);
+
         // spdlog::flush_every(flushPeriod);
 
         const auto logFile = dDir / logFileName;
-        
+
         auto threadPool = std::make_shared<spdlog::details::thread_pool>(qSize, /*1*/ tNumber);
         auto fileSink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(logFile.c_str(), true);
 
@@ -107,19 +107,19 @@ int main(const int argC, const char** argV) {
         logger->set_level(spdlog::level::trace);
 
         auto pLogger = logger.get();
-        const auto tD = boost::posix_time::nanoseconds(std::chrono::duration_cast<std::chrono::nanoseconds>(flushPeriod).count());
         for (std::size_t i = 0; i < tNumber; i++) {
             auto* pTs = &tts[i];
-            threads.push_back(std::thread([=]() {
+            threads.emplace_back([=](std::stop_token st) {
+                (void)st;
                 doTests(doIteration,
                         pLogger,
                         MagicNumber,
                         iNumber,
                         tNumber,
                         qSize,
-                        tD,
+                        flushPeriod,
                         pTs);
-            }));
+            });
         }
 
         while (threads.empty() == false) {

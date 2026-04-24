@@ -12,7 +12,7 @@ namespace {
 class EmptyTimestampRepresentationUnit: public ITimestampRepresentationUnit {
 public:
     virtual std::string operator()(const struct timespec& timestamp) override {
-        return std::move(std::string());
+        return std::string();
     }
 };
 
@@ -37,7 +37,7 @@ public:
                  t.tm_sec,
                  timestamp.tv_nsec);
 
-        return std::move(std::string(buff));
+        return std::string(buff);
     }
 };
 
@@ -59,7 +59,7 @@ public:
                  t.tm_min,
                  t.tm_sec,
                  timestamp.tv_nsec);
-        return std::move(std::string(buff));
+        return std::string(buff);
     }
 };
 
@@ -74,85 +74,76 @@ public:
                  "%lu.%9.9lu",
                  timestamp.tv_sec,
                  timestamp.tv_nsec);
-        return std::move(std::string(buff));
+        return std::string(buff);
     }
 };
 
 using ClockTimestampRepresentationUnitSPtr_t = std::shared_ptr<ClockTimestampRepresentationUnit>;
 
-const uint64_t LocalTimeFlag = 0x0001;
-const uint64_t HRTimeFlag = 0x0002;
-const uint64_t ClockTimeFlag = 0x0004;
-const uint64_t TruncateFileFlag = 0x0008;
-const uint64_t ProdModeFlag = 0x0010;
-const uint64_t FileDestinationFlag = 0x0020;
-const uint64_t StreamDestinationFlag = 0x0040;
-const uint64_t ThreadIDFlag = 0x0080;
 }  // namespace
 
 namespace Defender {
 namespace Common {
-const uint64_t LogOptions::DefaultOptions = std::numeric_limits<uint64_t>::max() &
-    ~(LocalTimeFlag | HRTimeFlag | ClockTimeFlag | TruncateFileFlag | ProdModeFlag | FileDestinationFlag | ThreadIDFlag);
-
 LogOptions::LogOptions()
     : options_(DefaultOptions) {
 }
 
 template <> void LogOptions::set<LogOptions::OptionEnum::OptionSkippedTimestamp>() {
-    options_ &= ~(LocalTimeFlag | ClockTimeFlag | HRTimeFlag);
+    options_ &= ~(toIntegral(OptionFlags::LocalTimeFlag) |
+                  toIntegral(OptionFlags::ClockTimeFlag) |
+                  toIntegral(OptionFlags::HRTimeFlag));
 }
 
 template <> void LogOptions::set<LogOptions::OptionEnum::OptionHumanReadableTimestamp>() {
-    options_ |= HRTimeFlag;
-    options_ &= ~ClockTimeFlag;
+    options_ |= toIntegral(OptionFlags::HRTimeFlag);
+    options_ &= ~toIntegral(OptionFlags::ClockTimeFlag);
 }
 
 template <> void LogOptions::set<LogOptions::OptionEnum::OptionClockTimestamp>() {
-    options_ &= ~HRTimeFlag;
-    options_ |= ClockTimeFlag;
+    options_ &= ~toIntegral(OptionFlags::HRTimeFlag);
+    options_ |= toIntegral(OptionFlags::ClockTimeFlag);
 }
 
 template <> void LogOptions::set<LogOptions::OptionEnum::OptionFileTruncate>() {
-    options_ |= TruncateFileFlag;
+    options_ |= toIntegral(OptionFlags::TruncateFileFlag);
 }
 
 template <> void LogOptions::set<LogOptions::OptionEnum::OptionFileAppend>() {
-    options_ &= ~TruncateFileFlag;
+    options_ &= ~toIntegral(OptionFlags::TruncateFileFlag);
 }
 
 template <> void LogOptions::set<LogOptions::OptionEnum::OptionLocalTime>() {
-    options_ |= LocalTimeFlag;
+    options_ |= toIntegral(OptionFlags::LocalTimeFlag);
 }
 
 template <> void LogOptions::set<LogOptions::OptionEnum::OptionUTCTime>() {
-    options_ &= ~LocalTimeFlag;
+    options_ &= ~toIntegral(OptionFlags::LocalTimeFlag);
 }
 
 template <> void LogOptions::set<LogOptions::OptionEnum::OptionProdMode>() {
-    options_ |= ProdModeFlag;
+    options_ |= toIntegral(OptionFlags::ProdModeFlag);
 }
 
 template <> void LogOptions::set<LogOptions::OptionEnum::OptionFile>() {
-    options_ |= FileDestinationFlag;
-    options_ &= ~StreamDestinationFlag;
+    options_ |= toIntegral(OptionFlags::FileDestinationFlag);
+    options_ &= ~toIntegral(OptionFlags::StreamDestinationFlag);
 }
 
 template <> void LogOptions::set<LogOptions::OptionEnum::OptionStream>() {
-    options_ |= StreamDestinationFlag;
-    options_ &= ~FileDestinationFlag;
+    options_ |= toIntegral(OptionFlags::StreamDestinationFlag);
+    options_ &= ~toIntegral(OptionFlags::FileDestinationFlag);
 }
 
 template <> void LogOptions::set<LogOptions::OptionEnum::OptionThreadID>() {
-    options_ |= ThreadIDFlag;
+    options_ |= toIntegral(OptionFlags::ThreadIDFlag);
 }
 
 template <> bool LogOptions::get<LogOptions::OptionEnum::OptionHumanReadableTimestamp>() const {
-    return (options_ & HRTimeFlag);
+    return (options_ & toIntegral(OptionFlags::HRTimeFlag));
 }
 
 template <> bool LogOptions::get<LogOptions::OptionEnum::OptionClockTimestamp>() const {
-    return (options_ & ClockTimeFlag);
+    return (options_ & toIntegral(OptionFlags::ClockTimeFlag));
 }
 
 template <> bool LogOptions::get<LogOptions::OptionEnum::OptionSkippedTimestamp>() const {
@@ -161,7 +152,7 @@ template <> bool LogOptions::get<LogOptions::OptionEnum::OptionSkippedTimestamp>
 }
 
 template <> bool LogOptions::get<LogOptions::OptionEnum::OptionFileTruncate>() const {
-    return (options_ & TruncateFileFlag);
+    return (options_ & toIntegral(OptionFlags::TruncateFileFlag));
 }
 
 template <> bool LogOptions::get<LogOptions::OptionEnum::OptionFileAppend>() const {
@@ -169,7 +160,7 @@ template <> bool LogOptions::get<LogOptions::OptionEnum::OptionFileAppend>() con
 }
 
 template <> bool LogOptions::get<LogOptions::OptionEnum::OptionLocalTime>() const {
-    return (options_ & LocalTimeFlag);
+    return (options_ & toIntegral(OptionFlags::LocalTimeFlag));
 }
 
 template <> bool LogOptions::get<LogOptions::OptionEnum::OptionUTCTime>() const {
@@ -177,19 +168,19 @@ template <> bool LogOptions::get<LogOptions::OptionEnum::OptionUTCTime>() const 
 }
 
 template <> bool LogOptions::get<LogOptions::OptionEnum::OptionProdMode>() const {
-    return (options_ & ProdModeFlag);
+    return (options_ & toIntegral(OptionFlags::ProdModeFlag));
 }
 
 template <> bool LogOptions::get<LogOptions::OptionEnum::OptionFile>() const {
-    return (options_ & FileDestinationFlag);
+    return (options_ & toIntegral(OptionFlags::FileDestinationFlag));
 }
 
 template <> bool LogOptions::get<LogOptions::OptionEnum::OptionStream>() const {
-    return (options_ & StreamDestinationFlag);
+    return (options_ & toIntegral(OptionFlags::StreamDestinationFlag));
 }
 
 template <> bool LogOptions::get<LogOptions::OptionEnum::OptionThreadID>() const {
-    return (options_ & ThreadIDFlag);
+    return (options_ & toIntegral(OptionFlags::ThreadIDFlag));
 }
 
 LogTraits::LogTraits()
@@ -204,15 +195,7 @@ LogTraits::LogTraits(const std::string logSource,
       options_(options) {
 }
 
-const boost::posix_time::time_duration ForkedLogTraits::DefaulFlushPeriod = boost::posix_time::seconds(5);
-const int ForkedLogTraits::DefaultStopSignal = SIGUSR1;
-const std::size_t ForkedLogTraits::DefaultMessageLength = 128;
-const std::size_t ForkedLogTraits::DefaultMessageQueueSize = 4 * 1024;
-const char ForkedLogTraits::DefaultFieldDelimiterSymbol = ' ';
-const std::size_t ForkedLogTraits::DefaultMaxAttemptNumber = 1024 * 4;
-const CPUAffinityPolicy ForkedLogTraits::DefaultCPUAffinityPolicy = CPUAffinityPolicy::InheritParentProcessPolicy;
 const CPUSet_t ForkedLogTraits::DefaultCPUSet = CPUSet_t();
-const std::size_t ForkedLogTraits::DefaultIdlePeriod = 16;
 
 ForkedLogTraits::ForkedLogTraits()
     : flushPeriod_(ForkedLogTraits::DefaulFlushPeriod),
@@ -287,7 +270,6 @@ IForkedLoggerWrapperSPtr_t buildForkedLoggerWrapper(const std::string& destinati
                                                                      destination,                          \
                                                                      logTraits,                            \
                                                                      forkedLogTraits)
-
     BUILD_WRAPPER(128);
     BUILD_WRAPPER(256);
     BUILD_WRAPPER(512);

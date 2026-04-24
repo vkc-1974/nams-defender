@@ -16,7 +16,6 @@ LDFLAGS_COMMON = \
 	@BOOST_LDFLAGS@ \
 	@BOOST_ASIO_LIB@ \
 	@BOOST_PROGRAM_OPTIONS_LIB@ \
-	@BOOST_FILESYSTEM_LIB@ \
 	-lpthread \
 	@RT_LDFLAG@
 
@@ -34,7 +33,6 @@ LDFLAGS_SPDLOG = \
 	@BOOST_LDFLAGS@ \
 	@BOOST_ASIO_LIB@ \
 	@BOOST_PROGRAM_OPTIONS_LIB@ \
-	@BOOST_FILESYSTEM_LIB@ \
 	-lpthread \
 	$(shell pkg-config  spdlog --libs)
 

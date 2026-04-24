@@ -9,9 +9,11 @@
 #include "Defender/DefenderConfigure.h"
 #include <net/ethernet.h>
 #include <boost/asio.hpp>
-#include <boost/lexical_cast.hpp>
+#include <format>
 #include <memory>
 #include <array>
+#include <concepts>
+#include <type_traits>
 
 //!
 //! @defgroup common Wide used data structures and routines
@@ -127,7 +129,7 @@ const char* toString(const Protocol_t protocol);
 //! * *TCP/IP*
 //!
 struct AddressData {
-    static const std::uint16_t PortAny;
+    static constexpr std::uint16_t PortAny = 0;
 
     //!
     //! @ingroup common
@@ -170,7 +172,7 @@ struct AddressData {
     //! @return `true` if passed object `o` is equal to given one; `false` if
     //!         compared objects re different
     //!
-    inline bool operator==(const AddressData& o) {
+    inline bool operator==(const AddressData& o) const {
         if (this == &o) {
             return true;
         }
@@ -202,8 +204,10 @@ struct AddressData {
     //!         readable format
     //!
     inline operator std::string() const {
-        return address_.to_string() + ":" +
-            boost::lexical_cast<std::string>(port_) + "/" + toString(protocol_);
+        return std::format("{}:{}/{}",
+                           address_.to_string(),
+                           port_,
+                           toString(protocol_));
     }
 
     boost::asio::ip::address address_;
@@ -214,7 +218,19 @@ struct AddressData {
 using AddressData_t = AddressData;
 using AddressDataSPtr_t = std::shared_ptr<AddressData_t>;
 
-using BufferPtr_t = std::uint8_t*;
+using BufferPtr_t = std::byte*;
+
+template<typename T> concept IsPtr = std::is_pointer_v<T>;
+
+template<typename T> concept IsSharedPtr = requires {
+    typename T::element_type;
+    requires std::is_same_v<T, std::shared_ptr<typename T::element_type>>;
+};
+
+template<typename T> concept IsUniquePtr = requires {
+    typename T::element_type;
+    requires std::is_same_v<T, std::unique_ptr<typename T::element_type, typename T::deleter_type>>;
+};
 
 }  // namespace Common
 }  // namespace Defender

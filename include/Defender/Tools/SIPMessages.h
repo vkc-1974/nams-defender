@@ -3,9 +3,10 @@
 // Created	:Fri Nov 13 20:10:25 2020
 #pragma once
 #include "Defender/Tools/Types.h"
-#include <boost/utility/string_view.hpp>
+#include <string_view>
 #include <functional>
 #include <memory>
+#include <limits>
 
 namespace Defender {
 
@@ -67,8 +68,8 @@ struct SubStr {
     //!
     //! @return resulting `string_view` instance
     //!
-    inline boost::string_view str(const char* baseAddr) const {
-        return boost::string_view(baseAddr + start_, len_);
+    inline std::string_view str(const char* baseAddr) const {
+        return std::string_view(baseAddr + start_, len_);
     }
 
     //!
@@ -80,8 +81,8 @@ struct SubStr {
     //!
     //! @return resulting `string_view` instance
     //!
-    inline boost::string_view str(const boost::asio::const_buffer& base) const {
-        return boost::string_view(static_cast<const char*>(base.data()) + start_, len_);
+    inline std::string_view str(const boost::asio::const_buffer& base) const {
+        return std::string_view(static_cast<const char*>(base.data()) + start_, len_);
     }
 
     //!
@@ -148,15 +149,23 @@ struct SubStr {
     }
 };
 
+class SIPMessage {
+public:
+
+    static constexpr std::string_view CRLF = "\r\n";
+    static constexpr std::size_t CRLFLength = CRLF.size();
+    static constexpr std::string_view ContentLength = "Content-Length";
+    static constexpr std::size_t ContentLengthLength = ContentLength.size();
+    static constexpr std::size_t MessageBodySizeUNKNOWN = std::numeric_limits<std::size_t>::max();;
+};
+
 //!
 //! @ingroup sip_parser
 //!
 //! @brief Buffer SIP Request Message class
 //!
-class SIPRequestMessage {
+class SIPRequestMessage: public SIPMessage {
 public:
-    static const std::string CRLF;
-    static const std::size_t CRLFLength;
 
     //!
     //! @brief Request part of SIP Request Message
@@ -197,9 +206,6 @@ public:
 
     using Header_t = std::pair<SubStr, SubStr>;
     using HeaderVector_t = std::vector<Header_t>;
-
-    static const std::string ContentLength;
-    static const std::size_t MessageBodySizeUNKNOWN;
 
     SIPRequestMessage() = default;
     ~SIPRequestMessage() = default;
@@ -405,16 +411,16 @@ private:
     friend class Defender::Tools::SIPParserUnit;
 };
 
-using SIPRequestMessagePtr_t = Defender::Tools::Ptr<SIPRequestMessage>;
-using SIPRequestMessageSPtr_t = std::shared_ptr<SIPRequestMessage>;
-using SIPRequestMessageUPtr_t = Defender::Tools::PoolObjUPtr<SIPRequestMessage>;
+using SIPRequestMessagePtr_t = Defender::Tools::Pointer<SIPRequestMessage>;
+using SIPRequestMessageSPtr_t = Defender::Tools::SharedPointer<SIPRequestMessage>;
+using SIPRequestMessageUPtr_t = Defender::Tools::UniquePointer<SIPRequestMessage>;
 
 //!
 //! @ingroup sip_parser
 //!
 //! @brief SIP Response Message
 //!
-class SIPResponseMessage {
+class SIPResponseMessage: public SIPMessage {
 public:
     //!
     //! @enum ResponseStatus
@@ -427,8 +433,6 @@ public:
         // clang-format on
     };
 
-    static const std::string CRLF;
-    static const std::size_t CRLFLength;
     static constexpr std::size_t UserDataLength = 40;
 
     //!
@@ -513,9 +517,9 @@ private:
     char userData_[UserDataLength + 1];
 };
 
-using SIPResponseMessagePtr_t = Defender::Tools::Ptr<SIPResponseMessage>;
-using SIPResponseMessageSPtr_t = std::shared_ptr<SIPResponseMessage>;
-using SIPResponseMessageUPtr_t = Defender::Tools::PoolObjUPtr<SIPResponseMessage>;
+using SIPResponseMessagePtr_t = Defender::Tools::Pointer<SIPResponseMessage>;
+using SIPResponseMessageSPtr_t = Defender::Tools::SharedPointer<SIPResponseMessage>;
+using SIPResponseMessageUPtr_t = Defender::Tools::UniquePointer<SIPResponseMessage>;
 
 }  // namespace Tools
 }  // namespace Defender

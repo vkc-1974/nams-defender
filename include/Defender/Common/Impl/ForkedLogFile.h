@@ -3,6 +3,7 @@
 // Created	:Tue Nov  3 10:56:14 +03 2020
 #pragma once
 #include "Defender/Common/Impl/ForkedLogBase.h"
+#include <filesystem>
 
 namespace Defender {
 namespace Common {
@@ -36,11 +37,11 @@ public:
     //! @param[in] timestampRepresentationUnit Timestamp Representation Unit
     //! @param[in] logFileName file to store collected files
     //!
-    ForkedLoggerMessageFileConsumer(boost::asio::io_service& ioService,
+    ForkedLoggerMessageFileConsumer(boost::asio::io_context& ioService,
                                     const Defender::Common::LogTraits& logTraits,
                                     const Defender::Common::ForkedLogTraits& forkedLogTraits,
                                     const ITimestampRepresentationUnitSPtr_t timestampRepresentationUnit,
-                                    const boost::filesystem::path& logFileName) try
+                                    const std::filesystem::path& logFileName) try
         : ForkedLoggerMessageConsumer_t(ioService,
                                         logTraits,
                                         forkedLogTraits,
@@ -54,13 +55,11 @@ public:
             mode = truncateMode;
         }
         if ((file_ = std::fopen(logFileName.c_str(), mode)) == nullptr) {
-            std::ostringstream os;
-            os << "Unable to open log file ["
-               << logFileName
-               << "] due to occurred error ["
-               << strerror(errno)
-               << "]";
-            throw std::runtime_error(os.str());
+            auto error = std::format("Unable to open log file [{}] due to occurred error [{}][{}]",
+                                     logFileName.string(),
+                                     errno,
+                                     strerror(errno));
+            throw std::runtime_error(std::move(error));
         }
     } catch (const std::exception& excp) {
         fprintf(stderr,
@@ -133,7 +132,7 @@ private:
                         this->fieldDelimiterSymbol_,
                         toString(logPriority).c_str(),
                         this->fieldDelimiterSymbol_,
-                        message);
+                        message.data());
 
             } else {
                 fprintf(file_,
@@ -148,7 +147,7 @@ private:
                         this->fieldDelimiterSymbol_,
                         toString(logPriority).c_str(),
                         this->fieldDelimiterSymbol_,
-                        message);
+                        message.data());
             }
         } else {
             if (options.get<Defender::Common::LogOptions::OptionEnum::OptionThreadID>()) {
@@ -166,7 +165,7 @@ private:
                         this->fieldDelimiterSymbol_,
                         toString(logPriority).c_str(),
                         this->fieldDelimiterSymbol_,
-                        message);
+                        message.data());
             } else {
                 fprintf(file_,
                         "%s%c%s%c%s%c%d%c%s%c%s\n",
@@ -180,7 +179,7 @@ private:
                         this->fieldDelimiterSymbol_,
                         toString(logPriority).c_str(),
                         this->fieldDelimiterSymbol_,
-                        message);
+                        message.data());
             }
         }
     }
@@ -283,7 +282,7 @@ private:
     //!
     //! Path to resulting file
     //!
-    boost::filesystem::path logFileName_;
+    std::filesystem::path logFileName_;
 
     //!
     //! Resulting file descriptor
@@ -325,13 +324,13 @@ public:
     ForkedFileLogger(const Defender::Common::LogTraits& logTraits,
                      const Defender::Common::ForkedLogTraits& forkedLogTraits,
                      const Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t& cpuAffinityPolicy,
-                     const boost::filesystem::path& logFileName,
+                     const std::filesystem::path& logFileName,
                      const boost::interprocess::permissions& perm = boost::interprocess::permissions())
         : ForkedLogger_t(logTraits,
                          forkedLogTraits,
                          cpuAffinityPolicy,
                          perm) {
-        ForkedLogger_t::startFlushingProcess([&](boost::asio::io_service& ioService) { return open(ioService,
+        ForkedLogger_t::startFlushingProcess([&](boost::asio::io_context& ioService) { return open(ioService,
                                                                                                    logTraits,
                                                                                                    forkedLogTraits,
                                                                                                    Defender::Common::buildTimestampRepresentationUnit(logTraits.options_),
@@ -354,17 +353,18 @@ public:
                      const Defender::Common::ForkedLogTraits& forkedLogTraits,
                      const Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t& cpuAffinityPolicy,
                      const Defender::Common::ITimestampRepresentationUnitSPtr_t& timestampRepresentationUnit,
-                     const boost::filesystem::path& logFileName,
+                     const std::filesystem::path& logFileName,
                      const boost::interprocess::permissions& perm = boost::interprocess::permissions())
         : ForkedLogger_t(logTraits,
                          forkedLogTraits,
                          cpuAffinityPolicy,
                          perm) {
-        ForkedLogger_t::startFlushingProcess([=](boost::asio::io_service& ioService) { return open(ioService,
-                                                                                                   logTraits,
-                                                                                                   forkedLogTraits,
-                                                                                                   timestampRepresentationUnit,
-                                                                                                   logFileName); });
+        ForkedLogger_t::startFlushingProcess([=, this](boost::asio::io_context& ioService) {
+            return open(ioService,
+                        logTraits,
+                        forkedLogTraits,
+                        timestampRepresentationUnit,
+                        logFileName); });
     }
 
     virtual ~ForkedFileLogger() override = default;
@@ -384,11 +384,11 @@ private:
     //!
     //! @return Message Consumer instance
     //!
-    ForkedLoggerMessageConsumerSPtr_t open(boost::asio::io_service& ioService,
+    ForkedLoggerMessageConsumerSPtr_t open(boost::asio::io_context& ioService,
                                            const Defender::Common::LogTraits& logTraits,
                                            const Defender::Common::ForkedLogTraits& forkedLogTraits,
                                            const Defender::Common::ITimestampRepresentationUnitSPtr_t& timestampRepresentationUnit,
-                                           const boost::filesystem::path& logFileName) {
+                                           const std::filesystem::path& logFileName) {
         // fprintf(stderr,
         //         "%s[%d]\n",
         //         __FUNCTION__,

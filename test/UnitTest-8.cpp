@@ -6,14 +6,15 @@
 #include "Defender/Tools/LogCfgTools.h"
 #include <boost/test/unit_test.hpp>
 #include <functional>
+#include <filesystem>
 
 using namespace Defender;
 using namespace Defender::Common;
 using namespace Defender::Tools;
 
 namespace {
-const boost::posix_time::nanoseconds testNanoseconds(10);
-const boost::filesystem::path CfgRootDir = TEST_DATA_DIR;
+const std::chrono::nanoseconds testNanoseconds(10);
+const std::filesystem::path CfgRootDir = TEST_DATA_DIR;
 const std::string hostName = "test-host";
 
 class Fixture {
@@ -30,7 +31,7 @@ BOOST_AUTO_TEST_SUITE(Defender_Common_UnitTest_8)
 BOOST_GLOBAL_FIXTURE(Fixture);
 
 BOOST_AUTO_TEST_CASE(test_case_1) {
-    const boost::filesystem::path cfgFile = CfgRootDir / "ut-8-test-1.xml.cfg";
+    const std::filesystem::path cfgFile = CfgRootDir / "ut-8-test-1.xml.cfg";
     ForkedLoggerConfig res;
     ConfigProcessor_t func = [&](const ConfigTree_t& tree) {
         extractForkedLoggerConfiguration(cfgFile,
@@ -56,7 +57,7 @@ BOOST_AUTO_TEST_CASE(test_case_1) {
 
     BOOST_REQUIRE(res.forkedLogTraits_.hostName_ == hostName);
     BOOST_REQUIRE(res.forkedLogTraits_.sharedMemorySegmentName_ == "test-sh-mem-segment");
-    BOOST_REQUIRE(res.forkedLogTraits_.flushPeriod_ == boost::posix_time::microseconds(123400));
+    BOOST_REQUIRE(res.forkedLogTraits_.flushPeriod_ == ForkedLogTraits::FlushPeriod_t(123400));
     BOOST_REQUIRE(res.forkedLogTraits_.stopSignal_ == 16);
     BOOST_REQUIRE(res.forkedLogTraits_.messageLength_ == 256);
     BOOST_REQUIRE(res.forkedLogTraits_.messageQueueSize_ == 32768);
@@ -70,7 +71,7 @@ BOOST_AUTO_TEST_CASE(test_case_1) {
 }
 
 BOOST_AUTO_TEST_CASE(test_case_2) {
-    const boost::filesystem::path cfgFile = CfgRootDir / "ut-8-test-2.xml.cfg";
+    const std::filesystem::path cfgFile = CfgRootDir / "ut-8-test-2.xml.cfg";
     ForkedLoggerConfig res;
     ConfigProcessor_t func = [&](const ConfigTree_t& tree) {
         extractForkedLoggerConfiguration(cfgFile,
@@ -96,7 +97,7 @@ BOOST_AUTO_TEST_CASE(test_case_2) {
 
     BOOST_REQUIRE(res.forkedLogTraits_.hostName_ == hostName);
     BOOST_REQUIRE(res.forkedLogTraits_.sharedMemorySegmentName_ == "test-sh-mem-segment");
-    BOOST_REQUIRE(res.forkedLogTraits_.flushPeriod_ == boost::posix_time::microseconds(673400));
+    BOOST_REQUIRE(res.forkedLogTraits_.flushPeriod_ == ForkedLogTraits::FlushPeriod_t(673400));
     BOOST_REQUIRE(res.forkedLogTraits_.stopSignal_ == 13);
     BOOST_REQUIRE(res.forkedLogTraits_.messageLength_ == 512);
     BOOST_REQUIRE(res.forkedLogTraits_.messageQueueSize_ == 4096);
@@ -110,7 +111,7 @@ BOOST_AUTO_TEST_CASE(test_case_2) {
 }
 
 BOOST_AUTO_TEST_CASE(test_case_3) {
-    const boost::filesystem::path cfgFile = CfgRootDir / "ut-8-test-3.xml.cfg";
+    const std::filesystem::path cfgFile = CfgRootDir / "ut-8-test-3.xml.cfg";
     ForkedLoggerConfig res;
     ConfigProcessor_t func = [&](const ConfigTree_t& tree) {
         extractForkedLoggerConfiguration(cfgFile,
@@ -136,7 +137,7 @@ BOOST_AUTO_TEST_CASE(test_case_3) {
 
     BOOST_REQUIRE(res.forkedLogTraits_.hostName_ == hostName);
     BOOST_REQUIRE(res.forkedLogTraits_.sharedMemorySegmentName_ == "test-sh-mem-segment");
-    BOOST_REQUIRE(res.forkedLogTraits_.flushPeriod_ == boost::posix_time::microseconds(400));
+    BOOST_REQUIRE(res.forkedLogTraits_.flushPeriod_ == ForkedLogTraits::FlushPeriod_t(400));
     BOOST_REQUIRE(res.forkedLogTraits_.stopSignal_ == 17);
     BOOST_REQUIRE(res.forkedLogTraits_.messageLength_ == 1024);
     BOOST_REQUIRE(res.forkedLogTraits_.messageQueueSize_ == 1024);
@@ -150,7 +151,7 @@ BOOST_AUTO_TEST_CASE(test_case_3) {
 }
 
 BOOST_AUTO_TEST_CASE(test_case_4) {
-    const boost::filesystem::path cfgFile = CfgRootDir / "ut-8-test-4.xml.cfg";
+    const std::filesystem::path cfgFile = CfgRootDir / "ut-8-test-4.xml.cfg";
     ForkedLoggerConfig res;
     ConfigProcessor_t func = [&](const ConfigTree_t& tree) {
         extractForkedLoggerConfiguration(cfgFile,

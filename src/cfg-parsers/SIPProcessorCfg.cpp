@@ -4,6 +4,8 @@
 #include "Defender/Common/ForkedLog.h"
 #include "Defender/Tools/SIPProcessorCfgTools.h"
 #include "Defender/Tools/Impl/Config.h"
+#include <format>
+#include <filesystem>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -31,59 +33,53 @@ Protocol_t strToProtocol(const std::string& sProtocol) {
 namespace Defender {
 namespace Tools {
 
-const std::size_t SIPProcessorConfig::DefaultNumber = 1;
-const std::size_t SIPProcessorConfig::DefaulBufferLength = 1024;
-const std::size_t SIPProcessorConfig::DefaultBufferPoolSize = 32;
-const std::size_t SIPProcessorConfig::DefaultSocketReadBufferSize = 0;
-const boost::posix_time::time_duration SIPProcessorConfig::DefaultRequestProcessingTimeout = boost::posix_time::microseconds(100);
-const Protocol_t SIPProcessorConfig::DefaultProtocol = Protocol_t::UDP;
-
-void extractSIPProcessorConfiguration(const boost::filesystem::path& cfgFileName,
+void extractSIPProcessorConfiguration(const std::filesystem::path& cfgFileName,
                                       const ConfigTree_t& cfgTree,
                                       SIPProcessorConfig& cfg) {
     const ConfigTree_t::value_type root = cfgTree.front();
     cfg.number_ = getAttrValue<std::size_t>(root,
-                                            Sections::SIPProcessor,
-                                            Attributes::Number,
+                                            Sections::SIPProcessor.data(),
+                                            Attributes::Number.data(),
                                             SIPProcessorConfig::DefaultNumber);
     cfg.bufferLength_ = getAttrValue<std::size_t>(root,
-                                                  Sections::SIPProcessor,
-                                                  Attributes::BufferLength,
+                                                  Sections::SIPProcessor.data(),
+                                                  Attributes::BufferLength.data(),
                                                   SIPProcessorConfig::DefaulBufferLength);
     cfg.bufferPoolSize_ = getAttrValue<std::size_t>(root,
-                                                    Sections::SIPProcessor,
-                                                    Attributes::BufferPoolSize,
+                                                    Sections::SIPProcessor.data(),
+                                                    Attributes::BufferPoolSize.data(),
                                                     SIPProcessorConfig::DefaultBufferPoolSize);
-    cfg.requestProcessingTimeout_ = boost::posix_time::microseconds(getAttrValue<boost::int64_t>(root,
-                                                                                                 Sections::SIPProcessor,
-                                                                                                 Attributes::Timeout,
-                                                                                                 SIPProcessorConfig::DefaultRequestProcessingTimeout.total_microseconds()));
+    cfg.requestProcessingTimeout_ = SIPProcessorConfig::TimeoutValue_t(getAttrValue<std::uint64_t>(root,
+                                                                                                   Sections::SIPProcessor.data(),
+                                                                                                   Attributes::Timeout.data(),
+                                                                                                   SIPProcessorConfig::DefaultRequestProcessingTimeout.count()));
     cfg.socketReadBufferSize_ = getAttrValue<std::size_t>(root,
-                                                          Sections::SIPProcessor,
-                                                          Attributes::SocketReadBufferSize,
+                                                          Sections::SIPProcessor.data(),
+                                                          Attributes::SocketReadBufferSize.data(),
                                                           SIPProcessorConfig::DefaultSocketReadBufferSize);
 
-    const auto pSIPProcessorSection = root.second.find(Sections::SIPProcessor);
+    const auto pSIPProcessorSection = root.second.find(Sections::SIPProcessor.data());
 
     if (pSIPProcessorSection == root.second.not_found()) {
-        std::ostringstream os;
-        os << "Section ["
-           << Sections::SIPProcessor
-           << "] is missing in ["
-           << cfgFileName
-           << "] configuration file";
-        GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+        auto error = std::format("Section [{}] is missing in [{}] configuration file",
+                                 Sections::SIPProcessor,
+                                 cfgFileName.string());
+        GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
     }
 
-    for (auto item = pSIPProcessorSection->second.find(Sections::Listener);
+    for (auto item = pSIPProcessorSection->second.find(Sections::Listener.data());
          item != pSIPProcessorSection->second.not_found();
          item++) {
-        std::string ipv4 = getAttrValue<std::string>(*item, Attributes::IPv4);
-        std::uint16_t port = getAttrValue<std::uint16_t>(*item, Attributes::Port);
+        std::string ipv4 = getAttrValue<std::string>(*item,
+                                                     Attributes::IPv4.data());
+        std::uint16_t port = getAttrValue<std::uint16_t>(*item,
+                                                         Attributes::Port.data());
         Protocol_t protocol = strToProtocol(getAttrValue2<std::string>(*item,
-                                                                       Attributes::Protocol,
+                                                                       Attributes::Protocol.data(),
                                                                        toString(SIPProcessorConfig::DefaultProtocol)));
-        cfg.bindPoints_.emplace_back(boost::asio::ip::make_address(ipv4), port, protocol);
+        cfg.bindPoints_.emplace_back(boost::asio::ip::make_address(ipv4),
+                                     port,
+                                     protocol);
     }
 }
 

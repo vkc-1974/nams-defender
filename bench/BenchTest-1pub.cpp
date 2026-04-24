@@ -7,7 +7,8 @@
 #include <chrono>
 #include <algorithm>
 #include <iostream>
-#include <boost/filesystem.hpp>
+#include <filesystem>
+#include <format>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -17,7 +18,7 @@ const std::size_t Iterations = 10;
 const std::size_t QueueSize = 8 * 1024;
 
 const std::string sharedMemorySegmentNamePrefix = "bench-test-shared-memory-segment-";
-const std::string sharedMemorySegmentName = sharedMemorySegmentNamePrefix + boost::lexical_cast<std::string>(getpid());
+const std::string sharedMemorySegmentName = sharedMemorySegmentNamePrefix + std::format("{}", getpid());
 const std::string logSource = "bench-test-1";
 const std::string logFileName = "/tmp/forked-logger-bench-test.1.log";
 
@@ -68,7 +69,7 @@ void doTests(Defender::Common::IForkedLoggerWrapper* pLogger,
 
 int main(const int argC, const char** argV) {
     namespace po = boost::program_options;
-    namespace fs = boost::filesystem;
+    namespace fs = std::filesystem;
     int retCode = SUCCESS;
     po::variables_map vm;
 
@@ -85,7 +86,7 @@ int main(const int argC, const char** argV) {
              po::value<std::size_t>(&iNumber)->default_value(Iterations))
             ("queue,q",
              po::value<std::size_t>(&qSize)->default_value(QueueSize));
-        
+
         po::store(po::parse_command_line(argC, argV, options), vm);
         po::notify(vm);
         if (vm.count("help")) {
@@ -106,7 +107,7 @@ int main(const int argC, const char** argV) {
         ForkedLogTraits forkedLogTraits(hostname, sharedMemorySegmentName);
 
         forkedLogTraits.messageQueueSize_ = qSize;
-        forkedLogTraits.flushPeriod_ = boost::posix_time::seconds(1);
+        forkedLogTraits.flushPeriod_ = ForkedLogTraits::FlushPeriod_t(2000000);
 
         cleanForkedLoggerEnv(forkedLogTraits);
 
@@ -140,7 +141,7 @@ int main(const int argC, const char** argV) {
         const auto maxVal = std::chrono::duration_cast<std::chrono::nanoseconds>(maxD).count();
         const auto averageVal = std::chrono::duration_cast<std::chrono::nanoseconds>(averageD).count();
         const auto medianVal = std::chrono::duration_cast<std::chrono::nanoseconds>(medianD).count();
-        
+
         std::cout << "Iterations: [" << iNumber << "]" << std::endl;
         std::cout << "       Min: [" << minVal << "]" << std::endl;
         std::cout << "       Max: [" << maxVal << "]" << std::endl;

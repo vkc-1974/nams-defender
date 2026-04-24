@@ -2,8 +2,8 @@
 // Author	:Victor Kovalevich
 // Created	:Fri Nov 13 19:53:41 2020
 #include "Defender/DefenderApp.h"
+#include <format>
 #include <algorithm>
-#include <sstream>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -22,19 +22,21 @@ std::size_t DefenderApplication::RoundTripPolicy::next() {
     return res;
 }
 
-DefenderApplication::DefenderApplication(boost::asio::io_service& ioService,
+DefenderApplication::DefenderApplication(boost::asio::io_context& ioService,
                                          const AppConfiguration& appConfig)
     : ioService_(ioService),
       appConfig_(appConfig),
-      memoryPoolUnit_(appConfig.listCfg_.bufferLength_,
-                      appConfig.listCfg_.bufferPoolSize_,
-                      getUDPAcceptorNumber(appConfig),
-                      getTCPAcceptorNumber(appConfig)),
+      memoryPoolUnit_(MemoryPoolUnitOptions{
+            .packetBufferSize_     = appConfig.listCfg_.bufferLength_,
+            .packetBufferPoolSize_ = appConfig.listCfg_.bufferPoolSize_,
+            .udpPoolSize_          = getUDPAcceptorNumber(appConfig),
+            .tcpPoolSize_          = getTCPAcceptorNumber(appConfig)
+        }),
       processorChooser_(appConfig.listCfg_.number_),
       tid_(getTid()) {
     for (std::size_t i = 0; i < appConfig.listCfg_.number_; i++) {
-        sipProcessors_.emplace_back(new SIPProcessor(appConfig.listCfg_,
-                                                     appConfig.dbCfg_));
+        sipProcessors_.emplace_back(std::make_shared<SIPProcessor>(appConfig.listCfg_,
+                                                                    appConfig.dbCfg_));
     }
 }
 
@@ -60,11 +62,9 @@ void DefenderApplication::start() {
         } else if (bindPoint.protocol_ == Protocol_t::TCP) {
             addTCPAcceptPoint(bindPoint);
         } else {
-            std::ostringstream os;
-            os << "Unable to process unsupported acept point ["
-               << s
-               << "]";
-            GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+            auto error = std::format("Unable to process unsupported acept point [{}]",
+                                     s);
+            GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
         }
     }
 
@@ -75,7 +75,11 @@ void DefenderApplication::stop() {
     //
     // Change service's state to "is stopping"
     Stopable::stop();
-    ioService_.post([&]() { doStop(); });
+    auto task = [this]() {
+        doStop();
+    };
+    boost::asio::post(ioService_,
+                      std::move(task));
 }
 
 void DefenderApplication::doStop() {
@@ -121,7 +125,7 @@ void DefenderApplication::putMessage(const SIPRequestMessageSPtr_t& sipMsg,
 
 void DefenderApplication::runSIPProcessors() {
     for (auto& processor: sipProcessors_) {
-        sipProcessorThreads_.emplace_back([&]() { processor->start(); });
+        sipProcessorThreads_.emplace_back([proc = processor]() { proc->start(); });
     }
     GL_FORKED_LOG_INFOT(tid_,
                         "[%lu] SIP Processors Threads have been started running",

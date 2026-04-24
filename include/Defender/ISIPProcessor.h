@@ -53,7 +53,7 @@ public:
                             const Defender::SIPResponsePublisher_t& publisher) = 0;
 };
 
-using ISIPProcessorPtr_t = Defender::Tools::Ptr<ISIPProcessor>;
+using ISIPProcessorPtr_t = std::add_pointer_t<ISIPProcessor>;
 using ISIPProcessorSPtr_t = std::shared_ptr<ISIPProcessor>;
 using ISIPProcessorUPtr_t = std::unique_ptr<ISIPProcessor>;
 

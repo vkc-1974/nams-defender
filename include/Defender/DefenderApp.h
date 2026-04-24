@@ -28,7 +28,7 @@ public:
     //! @param[in] ioService ASIO service context
     //! @param[in] appConfig Defender configuration
     //!
-    DefenderApplication(boost::asio::io_service& ioService,
+    DefenderApplication(boost::asio::io_context& ioService,
                         const Defender::Tools::AppConfiguration& appConfig);
 
     //!
@@ -55,9 +55,9 @@ public:
     void stop() override;
 
 private:
-    using ThreadVector_t = std::vector<std::thread>;
-    using SIPProcessorUPtr_t = Defender::SIPProcessorUPtr_t;
-    using SIPProcessorUPtrVector_t = std::vector<SIPProcessorUPtr_t>;
+    using ThreadVector_t = std::vector<std::jthread>;
+    using SIPProcessorSPtr_t = Defender::SIPProcessorSPtr_t;
+    using SIPProcessorSPtrVector_t = std::vector<SIPProcessorSPtr_t>;
     using TCPAcceptorVector_t = std::vector<Defender::Tools::TCPAcceptor_t>;
     using UDPSocketSPtrVector_t = std::vector<Defender::Tools::UDPSocketSPtr_t>;
     using ParseResult_t = std::pair<Defender::Tools::SIPParserUnit::ParseState, std::size_t>;
@@ -508,7 +508,7 @@ private:
     //!
     //! ASIO service context
     //!
-    boost::asio::io_service& ioService_;
+    boost::asio::io_context& ioService_;
 
     //!
     //! Defender configuration
@@ -523,7 +523,7 @@ private:
     //!
     //! Collection of SIP Processors
     //!
-    SIPProcessorUPtrVector_t sipProcessors_;
+    SIPProcessorSPtrVector_t sipProcessors_;
 
     //!
     //! Collection of UDP accept points where client requests are listened on

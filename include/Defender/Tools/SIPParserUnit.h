@@ -18,11 +18,6 @@ namespace Tools {
 class SIPParserUnit {
 public:
     //!
-    //! SIP protocol specific `end-of-line` sequence
-    //!
-    static const std::string CRLF;
-
-    //!
     //! @brief Message parsing state
     enum class ParseState : std::size_t {
         // clang-format off

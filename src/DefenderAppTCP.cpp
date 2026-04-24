@@ -3,7 +3,6 @@
 // Created	:Wed Dec  2 13:43:37 2020
 #include "Defender/DefenderApp.h"
 #include <algorithm>
-#include <sstream>
 #include <inttypes.h>
 
 using namespace Defender;
@@ -220,8 +219,8 @@ void DefenderApplication::doTCPReceive(const TCPSocketSPtr_t& ioSocket,
                          lastMsgOffset);
     // clang-format on
 
-    auto ioHandler = [=](const boost::system::error_code& error,
-                         const std::size_t bytes) {
+    auto ioHandler = [=, this](const boost::system::error_code& error,
+                               const std::size_t bytes) {
         tcpPacketReceiveHandler(ioSocket,
                                 peerEndPoint,
                                 buffer,
@@ -236,13 +235,13 @@ void DefenderApplication::doTCPReceive(const TCPSocketSPtr_t& ioSocket,
     auto b = boost::asio::buffer(buffer.get(), bufferSize) + bufferOffset;
     ioSocket->socket().async_receive(b, ioHandler);
     if (ioSocketTimer) {
-        auto timerHandler = [=](const boost::system::error_code& error) {
+        auto timerHandler = [=, this](const boost::system::error_code& error) {
             tcpReceiveTimerHandler(ioSocket,
                                    ioSocketTimer,
                                    error);
         };
 
-        ioSocketTimer->expires_from_now(appConfig_.listCfg_.requestProcessingTimeout_);
+        ioSocketTimer->expires_after(appConfig_.listCfg_.requestProcessingTimeout_);
         ioSocketTimer->async_wait(timerHandler);
     }
 }
@@ -445,7 +444,7 @@ void DefenderApplication::publishResponse(const TCPSocketSPtr_t ioSocket,
     }
 
     //
-    // This method is intended to be posted into boost::asio::io_service contex
+    // This method is intended to be posted into boost::asio::io_context contex
     // Due to data consistency reasons just a single response can be
     // retransmitted via a socket instance; if appropriate socket is in busy state
     // the task is reposted to be executed in a while
@@ -458,7 +457,14 @@ void DefenderApplication::publishResponse(const TCPSocketSPtr_t ioSocket,
                             "attempt [%lu]",
                             attempt);
         // clang-format on
-        ioService_.post([=]() { publishResponse(ioSocket, destination, sipResponse, attempt + 1); });
+        auto task = [=, this]() {
+            publishResponse(ioSocket,
+                            destination,
+                            sipResponse,
+                            attempt + 1);
+        };
+        boost::asio::post(ioService_,
+                          std::move(task));
         return;
     }
 
@@ -470,13 +476,13 @@ void DefenderApplication::publishResponse(const TCPSocketSPtr_t ioSocket,
     auto ioSocketTimer = memoryPoolUnit_.reserveDeadlineTimerSPtr(ioService_);
     const auto bufferSize = memoryPoolUnit_.getPacketBufferSize();
     std::size_t responseSize = sipResponse->serialize(buffer.get(), bufferSize);
-    auto timerHandler = [=](const boost::system::error_code& error) {
+    auto timerHandler = [=, this](const boost::system::error_code& error) {
         tcpSendTimerHandler(ioSocket,
                             ioSocketTimer,
                             error);
     };
-    auto ioHandler = [=](const boost::system::error_code& error,
-                         const std::size_t bytes) {
+    auto ioHandler = [=, this](const boost::system::error_code& error,
+                            const std::size_t bytes) {
         tcpPacketSendHandler(ioSocket,
                              buffer,
                              responseSize,
@@ -490,8 +496,8 @@ void DefenderApplication::publishResponse(const TCPSocketSPtr_t ioSocket,
     // is received from the peer side)
     GL_FORKED_LOG_DEBUGT(tid_,
                          "TCP send operation should be completed in [%" PRId64 "] usecs",
-                         appConfig_.listCfg_.requestProcessingTimeout_.total_microseconds());
-    ioSocketTimer->expires_from_now(appConfig_.listCfg_.requestProcessingTimeout_);
+                         appConfig_.listCfg_.requestProcessingTimeout_.count());
+    ioSocketTimer->expires_after(appConfig_.listCfg_.requestProcessingTimeout_);
     ioSocketTimer->async_wait(timerHandler);
 
     //
@@ -649,19 +655,20 @@ void DefenderApplication::putMessage(const SIPRequestMessageSPtr_t& sipMsg,
                                      const TCPEndPointSPtr_t& source,
                                      const TCPSocketSPtr_t& ioSocket) {
     if (isRunning()) {
-        auto publisher = [=](const SIPResponseMessageSPtr_t sipResponse) {
-            auto task = [=]() {
+        auto publisher = [=, this](const SIPResponseMessageSPtr_t sipResponse) {
+            auto task = [=, this]() {
                 publishResponse(TCPSocketSPtr_t(ioSocket),
                                 TCPEndPointSPtr_t(source),
                                 sipResponse);
             };
-            ioService_.post(task);
+            boost::asio::post(ioService_,
+                              std::move(task));
         };
         putMessage(sipMsg,
                    Protocol_t::TCP,
                    source->address(),
                    source->port(),
-                   publisher);
+                   std::move(publisher));
     }
 }
 

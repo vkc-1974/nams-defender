@@ -5,6 +5,8 @@
 #include "BenchTest.h"
 #include <boost/program_options.hpp>
 #include <boost/exception/diagnostic_information.hpp>
+#include <filesystem>
+#include <format>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -14,10 +16,10 @@ namespace {
 const std::size_t Iterations = 10;
 const std::size_t Threads = 1;
 const std::size_t QueueSize = 8 * 1024;
-const boost::filesystem::path DestinationDir(".");
+const std::filesystem::path DestinationDir(".");
 
 const std::string sharedMemorySegmentNamePrefix = "bench-test-shared-memory-segment-";
-const std::string sharedMemorySegmentName = sharedMemorySegmentNamePrefix + boost::lexical_cast<std::string>(getpid());
+const std::string sharedMemorySegmentName = sharedMemorySegmentNamePrefix + std::format("{}", getpid());
 const std::string logSource = "bench-test-flog-2";
 
 const std::string logFileName = "forked-logger-bench-test.2.log";
@@ -57,7 +59,7 @@ std::size_t doIteration(Defender::Common::IForkedLoggerWrapper* pLogger,
 
 int main(const int argC, const char** argV) {
     namespace po = boost::program_options;
-    namespace fs = boost::filesystem;
+    namespace fs = std::filesystem;
     int retCode = SUCCESS;
     po::variables_map vm;
 
@@ -65,7 +67,7 @@ int main(const int argC, const char** argV) {
         std::size_t iNumber = 0;
         std::size_t tNumber = 0;
         std::size_t qSize = 0;
-        boost::filesystem::path dDir = "./";
+        std::filesystem::path dDir = "./";
         po::options_description options("Forked Logger test application options");
 
         // clang-format off
@@ -79,7 +81,7 @@ int main(const int argC, const char** argV) {
             ("queue,q",
              po::value<std::size_t>(&qSize)->default_value(QueueSize))
             ("dir,d",
-             po::value<boost::filesystem::path>(&dDir)->default_value(DestinationDir));
+             po::value<std::filesystem::path>(&dDir)->default_value(DestinationDir));
 
         po::store(po::parse_command_line(argC, argV, options), vm);
         po::notify(vm);
@@ -92,7 +94,7 @@ int main(const int argC, const char** argV) {
         ThreadVector_t threads;
 
         init(tts, iNumber, tNumber);
-        
+
         LogOptions logOptions;
         logOptions.set<LogOptions::OptionEnum::OptionHumanReadableTimestamp>();
         logOptions.set<LogOptions::OptionEnum::OptionFileTruncate>();
@@ -105,11 +107,11 @@ int main(const int argC, const char** argV) {
 
         forkedLogTraits.messageQueueSize_ = qSize;
         forkedLogTraits.maxAttemptNumber_ = 1024 * 32;
-        forkedLogTraits.flushPeriod_ = boost::posix_time::seconds(1) / (MagicNumber * tNumber);
-        // forkedLogTraits.flushPeriod_ = boost::posix_time::seconds(1);
+        forkedLogTraits.flushPeriod_ = ForkedLogTraits::FlushPeriod_t(2000000) / (MagicNumber * tNumber);
+        ///// forkedLogTraits.flushPeriod_ = ForkedLogTraits::FlushPeriod_t(2000000);
 
         printf("forkedLogTraits.flushPeriod_: [%" PRId64 "] usec\n",
-               forkedLogTraits.flushPeriod_.total_microseconds());
+               forkedLogTraits.flushPeriod_.count());
 
         cleanForkedLoggerEnv(forkedLogTraits);
         const auto logFile = dDir / logFileName;
@@ -120,7 +122,8 @@ int main(const int argC, const char** argV) {
         Defender::Common::IForkedLoggerWrapper*  pL = pLogger.get();
         for (std::size_t i = 0; i < tNumber; i++) {
             ResultDurationData * pTs = &tts[i];
-            threads.push_back(std::thread([=]() {
+            threads.emplace_back([=](std::stop_token st) {
+                (void)st;
                 doTests(doIteration,
                         pL,
                         MagicNumber,
@@ -129,7 +132,7 @@ int main(const int argC, const char** argV) {
                         qSize,
                         forkedLogTraits.flushPeriod_,
                         pTs);
-            }));
+            });
         }
 
         while (threads.empty() == false) {

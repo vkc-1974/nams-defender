@@ -4,6 +4,7 @@
 #pragma once
 #include "Defender/Common/ForkedLog.h"
 #include "Defender/Tools/Tools.h"
+#include <filesystem>
 
 namespace Defender {
 namespace Tools {
@@ -54,7 +55,7 @@ struct ForkedLoggerConfig {
 //! @param[out] configuration data structure to be populated with extracted
 //!                           options
 //!
-void extractForkedLoggerConfiguration(const boost::filesystem::path& cfgFileName,
+void extractForkedLoggerConfiguration(const std::filesystem::path& cfgFileName,
                                       const std::string& hostName,
                                       const Defender::Tools::ConfigTree_t& cfgTree,
                                       ForkedLoggerConfig& configuration);

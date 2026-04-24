@@ -10,7 +10,8 @@ using namespace Defender::Tools;
 namespace Defender {
 SIPProcessor::SIPProcessor(const SIPProcessorConfig& listCfg,
                            const DBConectionConfig& dbCfg)
-    : listCfg_(listCfg),
+    : workGuard_(boost::asio::make_work_guard(ioService_)),
+      listCfg_(listCfg),
       dbCfg_(dbCfg),
       state_(RunState::Unknown),
       pid_(-1),
@@ -21,7 +22,7 @@ SIPProcessor::~SIPProcessor() {
 }
 
 ISIPProcessor::RunState SIPProcessor::getState() const {
-    return state_.load(std::memory_order_consume);
+    return state_.load(std::memory_order_acquire);
 }
 
 void SIPProcessor::putMessage(const SIPRequestMessageSPtr_t& sipMsg,
@@ -32,23 +33,33 @@ void SIPProcessor::putMessage(const SIPRequestMessageSPtr_t& sipMsg,
                               const SIPResponsePublisher_t& publisher) {
     //
     // This method is intended to be called in SIP Listener thread context!
-    auto task = [=]() {
+
+    //
+    // Check run state; SIP Processor run() cycle can be posted just two kinds
+    // * process an inbound message
+    // * stop processor running
+    if (isStopped() == true) {
+        return;
+    }
+
+    auto task = [=, this]() {
         beginIteration();
         GL_FORKED_LOG_DEBUGT(tid_,
                              "SIPProcessor::putMessage: msg[%p][%p/%lu]",
                              static_cast<const void*>(&sipMsg),
                              static_cast<const void*>(sipMsg.get()),
                              sipMsg.use_count());
-        processMessage(SIPRequestMessageSPtr_t(sipMsg),
+        processMessage(sipMsg,
                        protocol,
-                       IPAddress_t(source),
+                       source,
                        port,
-                       SIPResponseMessageSPtr_t(std::move(sipResponse)),
-                       SIPResponsePublisher_t(publisher));
+                       sipResponse,
+                       publisher);
         finalizeIteration();
     };
 
-    ioService_.post(task);
+    boost::asio::post(ioService_,
+                      std::move(task));
 }
 
 void SIPProcessor::start() {
@@ -59,7 +70,9 @@ void SIPProcessor::start() {
                         "SIP Processor [%d][%d] is starting running",
                         getpid(),
                         tid_);
-    boost::asio::io_service::work w(ioService_);
+    //
+    // Set SIP Processor state in `Waiting for a new task`
+    finalizeIteration();
     ioService_.run();
     Stopable::stopCompleted();
     GL_FORKED_LOG_INFOT(tid_,
@@ -73,11 +86,39 @@ void SIPProcessor::stop() {
                         "%s",
                         "Notify SIP Processor to stop running");
     Stopable::stop();
-    ioService_.post([&]() { doStop(); });
+    auto task = [&]() {
+        doStop();
+    };
+    boost::asio::post(ioService_,
+                      std::move(task));
 }
 
 void SIPProcessor::doStop() {
-    ioService_.stop();
+    //
+    // Note: run() cannot be stopped until any transaction is under processing
+    assert(isStopped() == true);
+
+    const auto stateValue = getState();
+
+    if (stateValue == RunState::Waiting) {
+         GL_FORKED_LOG_INFOT(tid_,
+                             "%s",
+                             "SIP Processor has completed processing all inbound messages "
+                             "and can be stopped now");
+         //
+         // There are no active tasks waiting for excution;
+         // thus we can reset work guard to stop execution context running
+         workGuard_.reset();
+    } else if (stateValue == RunState::Processing) {
+        //
+        // Note: it is a strange case if this method is called when there is
+        //       an actively processed transaction (an issue?)
+        GL_FORKED_LOG_WARNT(tid_,
+                            "%s",
+                            "SIP Processor is processing a message, "
+                            "try repeat to stop running once again");
+        stop();
+    }
 }
 
 void SIPProcessor::beginIteration() {

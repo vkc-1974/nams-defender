@@ -8,6 +8,32 @@
 namespace Defender {
 namespace Tools {
 
+struct MemoryPoolUnitOptions {
+    //!
+    //! @brief A packet size used to place an inbound/outbound SIP message
+    //!
+    //! @note SIP message can be large enough, SIP/UDP can take all the Ethernet
+    //!        payload (1500 bytes), thus 2Kb seems to be a suitable size;
+    //!        please pay your attention to it if you will change default value
+    //!
+    std::size_t packetBufferSize_     = 2048;
+
+    //!
+    //! @brief Initial amount of buffers for SIP messages to be allocated
+    //!
+    std::size_t packetBufferPoolSize_ = 8192;
+
+    //!
+    //! @brief Initial amount of packet buffers for UDP communications to be allocated
+    //!
+    std::size_t udpPoolSize_          = 4096;
+
+    //!
+    //! @brief Initial amount of packet buffers for UDP communications to be allocated
+    //!
+    std::size_t tcpPoolSize_          = 2048;
+};
+
 //!
 //! @ingroup memory_management
 //!
@@ -28,67 +54,91 @@ namespace Tools {
 //!
 class MemoryPoolUnit {
 public:
-    //!
-    //! @brief Constructor
-    //!
-    //! @details **NOTE:** it is expected that buffer size is greater than the
-    //!          largest inbound SIP message (in other words any incoming message
-    //!          must be placed there, no any extra space should be required)
-    //!
-    //! @param[in] packetBufferSize size (in bytes) of a buffer to receive/send
-    //!                             a UDP/TCP paket<br>
-    //!                             **NOTE:** it is expected that buffer size is
-    //!                             greater than the largest inbound SIP message
-    //!                             (in other words any incoming message must be
-    //!                             placed there, no any extra space should be
-    //!                             required)
-    //! @param[in] packetBufferPoolSize  packet buffer pool size; in other words
-    //!                                  expected average amount of received/sent
-    //!                                  packets
-    //! @param[in] udpPoolSize number of UDP Sockets/End Points reserved in
-    //!                        appropriate memory pools; in oher words expected
-    //!                        average amount of opened UDP communications
-    //! @param[in] tcpPoolSize number of TCP Sockets/End Points reserved in
-    //!                        appropriate memory pools; in oher words expected
-    //!                        average amount of opened TCP communications
-    //!
-    MemoryPoolUnit(const std::size_t packetBufferSize,
-                   const std::size_t packetBufferPoolSize,
-                   const std::size_t udpPoolSize,
-                   const std::size_t tcpPoolSize);
+
+    using SIPRequestMessage_t = Defender::Tools::SIPRequestMessage;
+    using SIPRequestMessagePtr_t = Defender::Tools::SIPRequestMessagePtr_t;
+    using SIPRequestMessageSPtr_t = Defender::Tools::SIPRequestMessageSPtr_t;
+    using SIPRequestMessageUPtr_t = Defender::Tools::SIPRequestMessageUPtr_t;
+
+    using SIPResponseMessage_t = Defender::Tools::SIPResponseMessage;
+    using SIPResponseMessagePtr_t = Defender::Tools::SIPResponseMessagePtr_t;
+    using SIPResponseMessageSPtr_t = Defender::Tools::SIPResponseMessageSPtr_t;
+    using SIPResponseMessageUPtr_t = Defender::Tools::SIPResponseMessageUPtr_t;
+
+    using UDPEndPoint_t = Defender::Tools::UDPEndPoint_t;
+    using UDPEndPointPtr_t = Defender::Tools::UDPEndPointPtr_t;
+    using UDPEndPointSPtr_t = Defender::Tools::UDPEndPointSPtr_t;
+    using UDPEndPointUPtr_t = Defender::Tools::UDPEndPointUPtr_t;
+
+    using UDPSocket_t = Defender::Tools::UDPSocket_t;
+    using UDPSocketPtr_t = Defender::Tools::UDPSocketPtr_t;
+    using UDPSocketSPtr_t = Defender::Tools::UDPSocketSPtr_t;
+    using UDPSocketUPtr_t = Defender::Tools::UDPSocketUPtr_t;
+
+    using TCPEndPoint_t = Defender::Tools::TCPEndPoint_t;
+    using TCPEndPointPtr_t = Defender::Tools::TCPEndPointPtr_t;
+    using TCPEndPointSPtr_t = Defender::Tools::TCPEndPointSPtr_t;
+    using TCPEndPointUPtr_t = Defender::Tools::TCPEndPointUPtr_t;
+
+    using TCPAcceptor_t = Defender::Tools::TCPAcceptor_t;
+    using TCPAcceptorPtr_t = Defender::Tools::TCPAcceptorPtr_t;
+    using TCPAcceptorSPtr_t = Defender::Tools::TCPAcceptorSPtr_t;
+    using TCPAcceptorUPtr_t = Defender::Tools::TCPAcceptorUPtr_t;
+
+    using TCPSocket_t = Defender::Tools::TCPSocket_t ;
+    using TCPSocketPtr_t = Defender::Tools::TCPSocketPtr_t ;
+    using TCPSocketSPtr_t = Defender::Tools::TCPSocketSPtr_t ;
+    using TCPSocketUPtr_t = Defender::Tools::TCPSocketUPtr_t ;
+
+    using DeadlineTimer_t = Defender::Tools::DeadlineTimerPtr_t;
+    using DeadlineTimerPtr_t = Defender::Tools::DeadlineTimerPtr_t;
+    using DeadlineTimerSPtr_t = Defender::Tools::DeadlineTimerSPtr_t;
+    using DeadlineTimerUPtr_t = Defender::Tools::DeadlineTimerUPtr_t;
+
+    using AtomicBool_t = Defender::Tools::AtomicBool_t;
+    using AtomicBoolPtr_t = Defender::Tools::AtomicBoolPtr_t;
+    using AtomicBoolSPtr_t = Defender::Tools::AtomicBoolSPtr_t;
+    using AtomicBoolUPtr_t = Defender::Tools::AtomicBoolUPtr_t;
+
+    using BufferPtr_t = Defender::Tools::BufferPtr_t;
+    using BufferSPtr_t = Defender::Tools::BufferSPtr_t;
+    using BufferUPtr_t = Defender::Tools::BufferUPtr_t;
+
+    MemoryPoolUnit(const MemoryPoolUnitOptions& opts = {});
     ~MemoryPoolUnit();
 
-    MemoryPoolUnit() = delete;
     MemoryPoolUnit(const MemoryPoolUnit&) = delete;
     MemoryPoolUnit(MemoryPoolUnit&&) = delete;
+    MemoryPoolUnit& operator=(const MemoryPoolUnit&) = delete;
+    MemoryPoolUnit& operator=(MemoryPoolUnit&&) = delete;
 
     //!
     //! @brief Allocate a SIP Request message instance
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::SIPRequestMessagePtr_t reserveSIPRequestMessagePtr();
+    SIPRequestMessagePtr_t reserveSIPRequestMessagePtr();
 
     //!
     //! @brief Allocate a SIP Request message instance
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::SIPRequestMessageSPtr_t reserveSIPRequestMessageSPtr();
+    SIPRequestMessageSPtr_t reserveSIPRequestMessageSPtr();
 
     //!
     //! @brief Allocate a SIP Request message instance
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::SIPRequestMessageUPtr_t reserveSIPRequestMessageUPtr();
+    SIPRequestMessageUPtr_t reserveSIPRequestMessageUPtr();
 
     //!
     //! @brief Release SIP Request message instance
     //!
     //! @param[in] msg raw pointer to the object to be released
     //!
-    void releaseSIPRequestMessagePtr(Defender::Tools::SIPRequestMessagePtr_t msg);
+    void releaseSIPRequestMessagePtr(SIPRequestMessagePtr_t msg);
 
     //!
     //! @brief Allocate a SIP Request message instance
@@ -97,7 +147,7 @@ public:
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::SIPResponseMessagePtr_t reserveSIPResponseMessagePtr(const Defender::Tools::SIPRequestMessageSPtr_t& requestMsg);
+    SIPResponseMessagePtr_t reserveSIPResponseMessagePtr(const SIPRequestMessageSPtr_t& requestMsg);
 
     //!
     //! @brief Allocate a SIP Request message instance
@@ -107,8 +157,8 @@ public:
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::SIPResponseMessagePtr_t reserveSIPResponseMessagePtr(const Defender::Tools::SIPResponseMessage::ResponseStatus status,
-                                                                          const Defender::Tools::SIPRequestMessageSPtr_t& requestMsg);
+    SIPResponseMessagePtr_t reserveSIPResponseMessagePtr(const SIPResponseMessage::ResponseStatus status,
+                                                         const SIPRequestMessageSPtr_t& requestMsg);
 
     //!
     //! @brief Allocate a SIP Request message instance
@@ -117,7 +167,7 @@ public:
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::SIPResponseMessageSPtr_t reserveSIPResponseMessageSPtr(const Defender::Tools::SIPRequestMessageSPtr_t& requestMsg);
+    SIPResponseMessageSPtr_t reserveSIPResponseMessageSPtr(const SIPRequestMessageSPtr_t& requestMsg);
 
     //!
     //! @brief Allocate a SIP Request message instance
@@ -127,8 +177,8 @@ public:
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::SIPResponseMessageSPtr_t reserveSIPResponseMessageSPtr(const Defender::Tools::SIPResponseMessage::ResponseStatus status,
-                                                                            const Defender::Tools::SIPRequestMessageSPtr_t& requestMsg);
+    SIPResponseMessageSPtr_t reserveSIPResponseMessageSPtr(const SIPResponseMessage::ResponseStatus status,
+                                                           const SIPRequestMessageSPtr_t& requestMsg);
 
     //!
     //! @brief Allocate a SIP Request message instance
@@ -137,7 +187,7 @@ public:
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::SIPResponseMessageUPtr_t reserveSIPResponseMessageUPtr(const Defender::Tools::SIPRequestMessageSPtr_t& requestMsg);
+    SIPResponseMessageUPtr_t reserveSIPResponseMessageUPtr(const SIPRequestMessageSPtr_t& requestMsg);
 
     //!
     //! @brief Allocate a SIP Request message instance
@@ -147,43 +197,43 @@ public:
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::SIPResponseMessageUPtr_t reserveSIPResponseMessageUPtr(const Defender::Tools::SIPResponseMessage::ResponseStatus status,
-                                                                            const Defender::Tools::SIPRequestMessageSPtr_t& requestMsg);
+    SIPResponseMessageUPtr_t reserveSIPResponseMessageUPtr(const SIPResponseMessage::ResponseStatus status,
+                                                           const SIPRequestMessageSPtr_t& requestMsg);
 
     //!
     //! @brief Release SIP Response message instance
     //!
     //! @param[in] msg raw pointer to the object to be released
     //!
-    void releaseSIPResponseMessagePtr(Defender::Tools::SIPResponseMessagePtr_t msg);
+    void releaseSIPResponseMessagePtr(SIPResponseMessagePtr_t msg);
 
     //!
     //! @brief Allocate a UDP End Point instance
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::UDPEndPointPtr_t reserveUDPEndPointPtr();
+    UDPEndPointPtr_t reserveUDPEndPointPtr();
 
     //!
     //! @brief Allocate a UDP End Point instance
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::UDPEndPointSPtr_t reserveUDPEndPointSPtr();
+    UDPEndPointSPtr_t reserveUDPEndPointSPtr();
 
     //!
     //! @brief Allocate a UDP End Point instance
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::UDPEndPointUPtr_t reserveUDPEndPointUPtr();
+    UDPEndPointUPtr_t reserveUDPEndPointUPtr();
 
     //!
     //! @brief Release UDP End Point instance
     //!
     //! @param[in] endPoint raw pointer to the object to be released
     //!
-    void releaseUDPEndPointPtr(Defender::Tools::UDPEndPointPtr_t endPoint);
+    void releaseUDPEndPointPtr(UDPEndPointPtr_t endPoint);
 
     //!
     //! @brief Allocate a UDP Socket instance
@@ -192,7 +242,7 @@ public:
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::UDPSocketPtr_t reserveUDPSocketPtr(boost::asio::io_service& ioService);
+    UDPSocketPtr_t reserveUDPSocketPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Allocate a UDP Socket instance
@@ -202,9 +252,8 @@ public:
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::UDPSocketPtr_t reserveUDPSocketPtr(boost::asio::io_service& ioService,
-                                                        const Defender::Tools::UDPEndPoint_t& bindData);
-
+    UDPSocketPtr_t reserveUDPSocketPtr(boost::asio::io_context& ioService,
+                                       const UDPEndPoint_t& bindData);
     //!
     //! @brief Allocate a UDP Socket instance
     //!
@@ -212,7 +261,7 @@ public:
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::UDPSocketSPtr_t reserveUDPSocketSPtr(boost::asio::io_service& ioService);
+    UDPSocketSPtr_t reserveUDPSocketSPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Allocate a UDP Socket instance
@@ -222,8 +271,8 @@ public:
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::UDPSocketSPtr_t reserveUDPSocketSPtr(boost::asio::io_service& ioService,
-                                                          const Defender::Tools::UDPEndPoint_t& bindData);
+    UDPSocketSPtr_t reserveUDPSocketSPtr(boost::asio::io_context& ioService,
+                                         const UDPEndPoint_t& bindData);
 
     //!
     //! @brief Allocate a UDP Socket instance
@@ -232,7 +281,7 @@ public:
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::UDPSocketUPtr_t reserveUDPSocketUPtr(boost::asio::io_service& ioService);
+    UDPSocketUPtr_t reserveUDPSocketUPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Allocate a UDP Socket instance
@@ -242,43 +291,43 @@ public:
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::UDPSocketUPtr_t reserveUDPSocketUPtr(boost::asio::io_service& ioService,
-                                                          const Defender::Tools::UDPEndPoint_t& bindData);
+    UDPSocketUPtr_t reserveUDPSocketUPtr(boost::asio::io_context& ioService,
+                                         const UDPEndPoint_t& bindData);
 
     //!
     //! @brief Release UDP Socket instance
     //!
     //! @param[in] sock UDP Socket object to be released
     //!
-    void releaseUDPSocketPtr(Defender::Tools::UDPSocketPtr_t sock);
+    void releaseUDPSocketPtr(UDPSocketPtr_t sock);
 
     //!
     //! @brief Allocate a TCP End Point instance
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::TCPEndPointPtr_t reserveTCPEndPointPtr();
+    TCPEndPointPtr_t reserveTCPEndPointPtr();
 
     //!
     //! @brief Allocate a TCP End Point instance
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::TCPEndPointSPtr_t reserveTCPEndPointSPtr();
+    TCPEndPointSPtr_t reserveTCPEndPointSPtr();
 
     //!
     //! @brief Allocate a TCP End Point instance
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::TCPEndPointUPtr_t reserveTCPEndPointUPtr();
+    TCPEndPointUPtr_t reserveTCPEndPointUPtr();
 
     //!
     //! @brief Release TCP End Point instance
     //!
     //! @param[in] endPoint raw pointer to the object to be released
     //!
-    void releaseTCPEndPointPtr(Defender::Tools::TCPEndPointPtr_t endPoint);
+    void releaseTCPEndPointPtr(TCPEndPointPtr_t endPoint);
 
     //!
     //! @brief Allocate a TCP Accept instance
@@ -287,7 +336,7 @@ public:
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::TCPAcceptorPtr_t reserveTCPAcceptorPtr(boost::asio::io_service& ioService);
+    TCPAcceptorPtr_t reserveTCPAcceptorPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Allocate a TCP Accept instance
@@ -298,9 +347,9 @@ public:
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::TCPAcceptorPtr_t reserveTCPAcceptorPtr(boost::asio::io_service& ioService,
-                                                            const Defender::Tools::TCPEndPoint_t& bindData,
-                                                            const bool addrReuse = true);
+    TCPAcceptorPtr_t reserveTCPAcceptorPtr(boost::asio::io_context& ioService,
+                                           const TCPEndPoint_t& bindData,
+                                           const bool addrReuse = true);
 
     //!
     //! @brief Allocate a TCP Accept instance
@@ -309,7 +358,7 @@ public:
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::TCPAcceptorSPtr_t reserveTCPAcceptorSPtr(boost::asio::io_service& ioService);
+    TCPAcceptorSPtr_t reserveTCPAcceptorSPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Allocate a TCP Accept instance
@@ -320,9 +369,9 @@ public:
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::TCPAcceptorSPtr_t reserveTCPAcceptorSPtr(boost::asio::io_service& ioService,
-                                                              const Defender::Tools::TCPEndPoint_t& bindData,
-                                                              const bool addrReuse = true);
+    TCPAcceptorSPtr_t reserveTCPAcceptorSPtr(boost::asio::io_context& ioService,
+                                             const TCPEndPoint_t& bindData,
+                                             const bool addrReuse = true);
     //!
     //! @brief Allocate a TCP Accept instance
     //!
@@ -330,7 +379,7 @@ public:
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::TCPAcceptorUPtr_t reserveTCPAcceptorUPtr(boost::asio::io_service& ioService);
+    TCPAcceptorUPtr_t reserveTCPAcceptorUPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Allocate a TCP Accept instance
@@ -341,16 +390,15 @@ public:
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::TCPAcceptorUPtr_t reserveTCPAcceptorUPtr(boost::asio::io_service& ioService,
-                                                              const Defender::Tools::TCPEndPoint_t& bindData,
-                                                              const bool addrReuse = true);
-
+    TCPAcceptorUPtr_t reserveTCPAcceptorUPtr(boost::asio::io_context& ioService,
+                                             const TCPEndPoint_t& bindData,
+                                             const bool addrReuse = true);
     //!
     //! @brief Release TCP Accept instance
     //!
     //! @param[in] ap TCP Accept object to be released
     //!
-    void releaseTCPAcceptorPtr(Defender::Tools::TCPAcceptorPtr_t ap);
+    void releaseTCPAcceptorPtr(TCPAcceptorPtr_t ap);
 
     //!
     //! @brief Allocate a TCP Socket instance
@@ -359,7 +407,7 @@ public:
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::TCPSocketPtr_t reserveTCPSocketPtr(boost::asio::io_service& ioService);
+    TCPSocketPtr_t reserveTCPSocketPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Allocate a TCP Socket instance
@@ -369,8 +417,8 @@ public:
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::TCPSocketPtr_t reserveTCPSocketPtr(boost::asio::io_service& ioService,
-                                                        const Defender::Tools::TCPEndPoint_t& bindData);
+    TCPSocketPtr_t reserveTCPSocketPtr(boost::asio::io_context& ioService,
+                                       const TCPEndPoint_t& bindData);
 
     //!
     //! @brief Allocate a TCP Socket instance
@@ -379,7 +427,7 @@ public:
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::TCPSocketSPtr_t reserveTCPSocketSPtr(boost::asio::io_service& ioService);
+    Defender::Tools::TCPSocketSPtr_t reserveTCPSocketSPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Allocate a TCPP Socket instance
@@ -389,8 +437,8 @@ public:
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::TCPSocketSPtr_t reserveTCPSocketSPtr(boost::asio::io_service& ioService,
-                                                          const Defender::Tools::TCPEndPoint_t& bindData);
+    Defender::Tools::TCPSocketSPtr_t reserveTCPSocketSPtr(boost::asio::io_context& ioService,
+                                                          const TCPEndPoint_t& bindData);
 
     //!
     //! @brief Allocate a TCP Socket instance
@@ -399,7 +447,7 @@ public:
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::TCPSocketUPtr_t reserveTCPSocketUPtr(boost::asio::io_service& ioService);
+    Defender::Tools::TCPSocketUPtr_t reserveTCPSocketUPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Allocate a TCP Socket instance
@@ -409,15 +457,15 @@ public:
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::TCPSocketUPtr_t reserveTCPSocketUPtr(boost::asio::io_service& ioService,
-                                                          const Defender::Tools::TCPEndPoint_t& bindData);
+    Defender::Tools::TCPSocketUPtr_t reserveTCPSocketUPtr(boost::asio::io_context& ioService,
+                                                          const TCPEndPoint_t& bindData);
 
     //!
     //! @brief Release TCP Socket instance
     //!
     //! @param[in] sock TCP Socket object to be released
     //!
-    void releaseTCPSocketPtr(Defender::Tools::TCPSocketPtr_t sock);
+    void releaseTCPSocketPtr(TCPSocketPtr_t sock);
 
     //!
     //! @brief Allocate a Deadline Timer instance
@@ -426,7 +474,7 @@ public:
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::DeadlineTimerPtr_t reserveDeadlineTimerPtr(boost::asio::io_service& ioService);
+    DeadlineTimerPtr_t reserveDeadlineTimerPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Allocate a Deadline Timer instance
@@ -435,7 +483,7 @@ public:
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::DeadlineTimerSPtr_t reserveDeadlineTimerSPtr(boost::asio::io_service& ioService);
+    DeadlineTimerSPtr_t reserveDeadlineTimerSPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Allocate a Deadline Timer instance
@@ -444,14 +492,14 @@ public:
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::DeadlineTimerUPtr_t reserveDeadlineTimerUPtr(boost::asio::io_service& ioService);
+    DeadlineTimerUPtr_t reserveDeadlineTimerUPtr(boost::asio::io_context& ioService);
 
     //!
     //! @brief Release Deadline Timer instance
     //!
     //! @param[in] timer Deadline Timer object to be released
     //!
-    void releaseDeadlineTimerPtr(Defender::Tools::DeadlineTimerPtr_t timer);
+    void releaseDeadlineTimerPtr(DeadlineTimerPtr_t timer);
 
     //!
     //! @brief Allocate a Boolean Flag instance
@@ -460,7 +508,7 @@ public:
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::AtomicBoolPtr_t reserveAtomicBoolPtr(const bool v = false);
+    AtomicBoolPtr_t reserveAtomicBoolPtr(const bool v = false);
 
     //!
     //! @brief Allocate a Boolean Flag instance
@@ -469,7 +517,7 @@ public:
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::AtomicBoolSPtr_t reserveAtomicBoolSPtr(const bool v = false);
+    AtomicBoolSPtr_t reserveAtomicBoolSPtr(const bool v = false);
 
     //!
     //! @brief Allocate a Boolean Flag instance
@@ -478,100 +526,200 @@ public:
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::AtomicBoolUPtr_t reserveAtomicBoolUPtr(const bool v = false);
+    AtomicBoolUPtr_t reserveAtomicBoolUPtr(const bool v = false);
 
     //!
     //! @brief Release Boolean Flag instance
     //!
     //! @param[in] ab Boolean Flag object to be released
     //!
-    void releaseAtomicBoolPtr(Defender::Tools::AtomicBoolPtr_t ab);
+    void releaseAtomicBoolPtr(AtomicBoolPtr_t ab);
 
     //!
     //! @brief Get Packet Buffer size (in bytes)
     //!
-    //! @return size of available Backet Buffers
+    //! @return size of a Packet Buffer
     //!
-    std::size_t getPacketBufferSize() const;
+    inline std::size_t getPacketBufferSize() const {
+        return packetBufferSize_;
+    }
 
     //!
     //! @brief Allocate a Packet Buffer instance
     //!
     //! @return raw pointer to allocated object
     //!
-    Defender::Tools::BufferPtr_t reservePacketBufferPtr();
+    BufferPtr_t reservePacketBufferPtr();
 
     //!
     //! @brief Allocate a Packet Buffer instance
     //!
     //! @return `shared_ptr` pointer to allocated object
     //!
-    Defender::Tools::BufferSPtr_t reservePacketBufferSPtr();
+    BufferSPtr_t reservePacketBufferSPtr();
 
     //!
     //! @brief Allocate a Packet Buffer instance
     //!
     //! @return `unique_ptr` pointer to allocated object
     //!
-    Defender::Tools::BufferUPtr_t reservePacketBufferUPtr();
+    BufferUPtr_t reservePacketBufferUPtr();
 
     //!
     //! @brief Release Packet Buffer instance
     //!
     //! @param[in] buffer Packet Buffer object to be released
     //!
-    void releasePacketBufferPtr(Defender::Tools::BufferPtr_t buffer);
+    void releasePacketBufferPtr(BufferPtr_t buffer);
 
 private:
-    //!
-    //! Memory object buffer to manage SIP Request objects
-    //!
-    boost::object_pool<Defender::Tools::SIPRequestMessage> sipRequestMessagePool_;
+
+    using MemoryPool_t = Defender::Tools::MemoryPool_t;
+
+    template <Defender::Common::IsPtr Ptr,
+              class... Args>
+    static Ptr constructObjectPtr(MemoryPool_t& memoryResourcePool,
+                                  const char* description,
+                                  Args&&... args) {
+        using Type_t = std::remove_pointer_t<Ptr>;
+        //
+        // Note: `MemoryResourcePool` can throw an exception if a data segment cannot
+        //       be allocated (TBD: redesign if exception throwing is unwanted)
+        void* p = memoryResourcePool.allocate(sizeof(Type_t),
+                                              alignof(Type_t));
+        return new (p) Type_t(std::forward<Args>(args)...);
+    }
+
+    template <Defender::Common::IsPtr Ptr,
+              class... Args>
+    static void releaseObjectPtr(Ptr ptr,
+                                 MemoryPool_t& memoryResourcePool,
+                                 const char* description) {
+        using Type_t = std::remove_pointer_t<Ptr>;
+        if (ptr) {
+            if constexpr (!std::is_trivially_destructible_v<Type_t>) {
+                ptr->~Type_t();
+                memoryResourcePool.deallocate(ptr,
+                                              sizeof(Type_t),
+                                              alignof(Type_t));
+            }
+        }
+    }
+
+    template <Defender::Common::IsSharedPtr SPtr,
+              class... Args>
+    static SPtr constructObjectSPtr(MemoryPool_t& memoryResourcePool,
+                                    const char* description,
+                                    Args&&... args) {
+        using Type_t = typename SPtr::element_type;
+        using TypePtr_t = std::add_pointer_t<Type_t>;
+        //
+        // Note: `MemoryResourcePool` can throw an exception if a data segment cannot
+        //       be allocated (TBD: redesign if exception throwing is unwanted)
+        void* p = memoryResourcePool.allocate(sizeof(Type_t),
+                                              alignof(Type_t));
+        TypePtr_t pObj = new (p) Type_t(std::forward<Args>(args)...);
+        auto deleter = [&memoryResourcePool](TypePtr_t ptr) {
+            memoryResourcePool.deallocate(ptr,
+                                          sizeof(Type_t),
+                                          alignof(Type_t));
+        };
+        return SPtr(pObj, std::move(deleter));
+    }
+
+    template <Defender::Common::IsUniquePtr UPtr,
+              class... Args>
+    static UPtr constructObjectUPtr(MemoryPool_t& memoryResourcePool,
+                                    const char* description,
+                                    Args&&... args) {
+        using Type_t = typename UPtr::element_type;
+        using PoolDeleter_t = Defender::Tools::PoolDeleter<Type_t>;
+
+        //
+        // Note: `MemoryResourcePool` can throw an exception if a data segment cannot
+        //       be allocated (TBD: redesign if exception throwing is unwanted)
+        void* p = memoryResourcePool.allocate(sizeof(Type_t), alignof(Type_t));
+        auto pObj = new (p) Type_t(std::forward<Args>(args)...);
+        auto deleter = PoolDeleter_t{memoryResourcePool};
+
+        return UPtr(pObj, std::move(deleter));
+    }
+
+    template <class T>
+    static void warmUpMemoryBuffer(MemoryPool_t& memoryResourcePool,
+                                   const std::size_t bufferNumber) {
+        using Type_t = T;
+        using PtrVector_t = std::vector<void*>;
+
+        PtrVector_t ptrVector(bufferNumber);
+
+        for (std::size_t i = 0; i < bufferNumber; i++) {
+            ptrVector[i] = memoryResourcePool.allocate(sizeof(Type_t),
+                                                       alignof(Type_t));
+        }
+
+        for (std::size_t i = 0; i < bufferNumber; i++) {
+            memoryResourcePool.deallocate(ptrVector[i],
+                                          sizeof(Type_t),
+                                          alignof(Type_t));
+        }
+    }
+
+    static void warmUpMemoryBuffer(MemoryPool_t& memoryResourcePool,
+                                   const std::size_t bufferSize,
+                                   const std::size_t bufferNumber);
 
     //!
-    //! Memory object buffer to manage SIP Response objects
+    //! Memory object pool to manage SIP Request objects
     //!
-    boost::object_pool<Defender::Tools::SIPResponseMessage> sipResponseMessagePool_;
+    MemoryPool_t sipRequestMessagePool_ = {};
 
     //!
-    //! Memory object buffer to manage UDP End Point objects
+    //! Memory object pool to manage SIP Response objects
     //!
-    boost::object_pool<Defender::Tools::UDPEndPoint_t> udpEndPointPool_;
+    MemoryPool_t sipResponseMessagePool_ = {};
 
     //!
-    //! Memory object buffer to manage UDP Socket objects
+    //! Memory object pool to manage UDP End Point objects
     //!
-    boost::object_pool<Defender::Tools::UDPSocket_t> udpSocketPool_;
+    MemoryPool_t udpEndPointPool_ = {};
 
     //!
-    //! Memory object buffer to manage TCP End Point objects
+    //! Memory object pool to manage UDP Socket objects
     //!
-    boost::object_pool<Defender::Tools::TCPEndPoint_t> tcpEndPointPool_;
+    MemoryPool_t udpSocketPool_ = {};
 
     //!
-    //! Memory object buffer to manage TCP Acceptor objects
+    //! Memory object pool to manage TCP End Point objects
     //!
-    boost::object_pool<Defender::Tools::TCPAcceptor_t> tcpAcceptorPool_;
+    MemoryPool_t tcpEndPointPool_ = {};
 
     //!
-    //! Memory object buffer to manage TCP Socket objects
+    //! Memory object pool to manage TCP Acceptor objects
     //!
-    boost::object_pool<Defender::Tools::TCPSocket_t> tcpSocketPool_;
+    MemoryPool_t tcpAcceptorPool_ = {};
 
     //!
-    //! Memory object buffer to manage Deadline Timer objects
+    //! Memory object pool to manage TCP Socket objects
     //!
-    boost::object_pool<Defender::Tools::DeadlineTimer_t> deadlineTimerPool_;
+    MemoryPool_t tcpSocketPool_ = {};
 
     //!
-    //! Memory object buffer to manage Boolean Flag objects
+    //! Memory object bool to manage Deadline Timer objects
     //!
-    boost::object_pool<Defender::Tools::AtomicBool_t> atomicBoolPool_;
+    MemoryPool_t deadlineTimerPool_ = {};
 
     //!
-    //! Memory object buffer to manage Packet Buffers
+    //! Memory object pool to manage Boolean Flag objects
     //!
-    boost::pool<> packetBufferPool_;
+    MemoryPool_t atomicBoolPool_ = {};
+
+    //!
+    //! Memory object pool to manage Packet Buffers
+    //!
+    MemoryPool_t packetBufferPool_ = {};
+
+    std::size_t packetBufferSize_ = 0;
 };
 
 }  // namespace Tools

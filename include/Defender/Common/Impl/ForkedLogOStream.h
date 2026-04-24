@@ -36,7 +36,7 @@ public:
     //! @param[in] timestampRepresentationUnit Timestamp Representation Unit
     //! @param[in] oStream stream instance to collect diagnostic messages
     //!
-    ForkedLoggerMessageOStreamConsumer(boost::asio::io_service& ioService,
+    ForkedLoggerMessageOStreamConsumer(boost::asio::io_context& ioService,
                                        const Defender::Common::LogTraits& logTraits,
                                        const Defender::Common::ForkedLogTraits& forkedLogTraits,
                                        const ITimestampRepresentationUnitSPtr_t timestampRepresentationUnit,
@@ -98,14 +98,14 @@ private:
                          << pid << this->fieldDelimiterSymbol_
                          << msg.tid_ << this->fieldDelimiterSymbol_
                          << toString(logPriority) << this->fieldDelimiterSymbol_
-                         << message
+                         << message.data()
                          << std::endl;
             } else {
                 oStream_ << this->hostName_ << this->fieldDelimiterSymbol_
                          << this->logSource_ << this->fieldDelimiterSymbol_
                          << pid << this->fieldDelimiterSymbol_
                          << toString(logPriority) << this->fieldDelimiterSymbol_
-                         << message
+                         << message.data()
                          << std::endl;
             }
         } else {
@@ -116,7 +116,7 @@ private:
                          << pid << this->fieldDelimiterSymbol_
                          << msg.tid_ << this->fieldDelimiterSymbol_
                          << toString(logPriority) << this->fieldDelimiterSymbol_
-                         << message
+                         << message.data()
                          << std::endl;
             } else {
                 oStream_ << sTimestamp << this->fieldDelimiterSymbol_
@@ -124,7 +124,7 @@ private:
                          << this->logSource_ << this->fieldDelimiterSymbol_
                          << pid << this->fieldDelimiterSymbol_
                          << toString(logPriority) << this->fieldDelimiterSymbol_
-                         << message
+                         << message.data()
                          << std::endl;
             }
         }
@@ -270,7 +270,7 @@ public:
                          forkedLogTraits,
                          cpuAffinityPolicy,
                          perm) {
-        ForkedLogger_t::startFlushingProcess([&](boost::asio::io_service& ioService) { return open(ioService,
+        ForkedLogger_t::startFlushingProcess([&](boost::asio::io_context& ioService) { return open(ioService,
                                                                                                    logTraits,
                                                                                                    forkedLogTraits,
                                                                                                    Defender::Common::buildTimestampRepresentationUnit(logTraits.options_),
@@ -299,7 +299,7 @@ public:
                          forkedLogTraits,
                          cpuAffinityPolicy,
                          perm) {
-        ForkedLogger_t::startFlushingProcess([&](boost::asio::io_service& ioService) { return open(ioService,
+        ForkedLogger_t::startFlushingProcess([&](boost::asio::io_context& ioService) { return open(ioService,
                                                                                                    logTraits,
                                                                                                    forkedLogTraits,
                                                                                                    timestampRepresentationUnit,
@@ -323,7 +323,7 @@ private:
     //!
     //! @return Message Consumer instance
     //!
-    ForkedLoggerMessageConsumerSPtr_t open(boost::asio::io_service& ioService,
+    ForkedLoggerMessageConsumerSPtr_t open(boost::asio::io_context& ioService,
                                            const Defender::Common::LogTraits& logTraits,
                                            const Defender::Common::ForkedLogTraits& forkedLogTraits,
                                            const ITimestampRepresentationUnitSPtr_t& timestampRepresentationUnit,

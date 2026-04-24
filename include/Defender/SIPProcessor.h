@@ -129,7 +129,12 @@ private:
     //!
     //! ASIO service context
     //!
-    boost::asio::io_service ioService_;
+    boost::asio::io_context ioService_;
+
+    //
+    // Worker guard (too keep `ioService_` in active state even there are no tasks
+    // available)
+    boost::asio::executor_work_guard<boost::asio::io_context::executor_type> workGuard_;
 
     //!
     //! SIP Processor configuration
@@ -157,7 +162,7 @@ private:
     pid_t tid_;
 };
 
-using SIPProcessorPtr_t = Defender::Tools::Ptr<SIPProcessor>;
+using SIPProcessorPtr_t = std::add_pointer_t<SIPProcessor>;
 using SIPProcessorSPtr_t = std::shared_ptr<SIPProcessor>;
 using SIPProcessorUPtr_t = std::unique_ptr<SIPProcessor>;
 

@@ -3,6 +3,7 @@
 // Created	:Tue Nov  3 11:29:28 +03 2020
 #pragma once
 #include "Defender/Common/IForkedLoggerWrapper.h"
+#include <stdarg.h>
 
 namespace Defender {
 namespace Common {

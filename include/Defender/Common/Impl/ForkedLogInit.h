@@ -4,6 +4,7 @@
 #pragma once
 #include "Defender/Common/Impl/ForkedLogOStream.h"
 #include "Defender/Common/Impl/ForkedLogFile.h"
+#include <filesystem>
 
 namespace Defender {
 namespace Common {
@@ -29,7 +30,7 @@ template <std::size_t MessageLength> Defender::Common::ForkedLoggerSPtr<MessageL
 createFileLogger(const Defender::Common::LogTraits& logTraits,
                  const Defender::Common::ForkedLogTraits& forkedLogTraits,
                  const Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t& cpuAffinityPolicy,
-                 const boost::filesystem::path& logFileName,
+                 const std::filesystem::path& logFileName,
                  const boost::interprocess::permissions& perm = boost::interprocess::permissions()) {
     return std::make_shared<typename Defender::Common::ForkedFileLoggerSPtr<MessageLength>::element_type>(logTraits,
                                                                                                           forkedLogTraits,
@@ -61,7 +62,7 @@ createFileLogger(const Defender::Common::LogTraits& logTraits,
                  const Defender::Common::ForkedLogTraits& forkedLogTraits,
                  const Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t& cpuAffinityPolicy,
                  const Defender::Common::ITimestampRepresentationUnitSPtr_t& timestampRepresentationUnit,
-                 const boost::filesystem::path& logFileName,
+                 const std::filesystem::path& logFileName,
                  const boost::interprocess::permissions& perm = boost::interprocess::permissions()) {
     return std::make_shared<typename Defender::Common::ForkedFileLoggerSPtr<MessageLength>::element_type>(logTraits,
                                                                                                           forkedLogTraits,

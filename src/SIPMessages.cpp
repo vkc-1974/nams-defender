@@ -2,7 +2,6 @@
 // Author	:Victor Kovalevich
 // Created	:Wed Nov 18 14:19:26 2020
 #include "Defender/Tools/SIPMessages.h"
-#include <limits>
 #include <algorithm>
 
 using namespace Defender;
@@ -14,10 +13,10 @@ namespace {
 
 namespace Defender {
 namespace Tools {
-const std::string SIPRequestMessage::ContentLength = "Content-Length";
-const std::size_t SIPRequestMessage::MessageBodySizeUNKNOWN = std::numeric_limits<std::size_t>::max();
-const std::string SIPRequestMessage::CRLF("\r\n");
-const std::size_t SIPRequestMessage::CRLFLength = SIPRequestMessage::CRLF.length();
+///// const std::string SIPRequestMessage::ContentLength = "Content-Length";
+///// const std::size_t SIPRequestMessage::MessageBodySizeUNKNOWN = std::numeric_limits<std::size_t>::max();
+///// const std::string SIPRequestMessage::CRLF("\r\n");
+///// const std::size_t SIPRequestMessage::CRLFLength = SIPRequestMessage::CRLF.length();
 
 void SIPRequestMessage::Request::reset() {
     new (&method_) SubStr();
@@ -135,12 +134,14 @@ const SubStr* SIPRequestMessage::findHeader(const std::string& header) const {
                 return false;
             }
             if (strncmp(o.first.strStart(base), header.c_str(), len) == 0) {
-                res = &o.second;
                 return true;
             }
             return false;
         };
-        std::find_if(headers_.begin(), headers_.end(), func);
+        auto iter = std::find_if(headers_.cbegin(), headers_.cend(), func);
+        if (iter != headers_.cend()) {
+            res = &iter->second;
+        }
     }
     return res;
 }
@@ -152,9 +153,6 @@ const boost::asio::const_buffer& SIPRequestMessage::buffer() const {
 const BufferSPtr_t& SIPRequestMessage::bufferSPtr() const {
     return bufferSPtr_;
 }
-
-const std::string SIPResponseMessage::CRLF("\r\n");
-const std::size_t SIPResponseMessage::CRLFLength = SIPResponseMessage::CRLF.length();
 
 SIPResponseMessage::SIPResponseMessage(const SIPRequestMessageSPtr_t& requestMsg)
     : status_(ResponseStatus::InternalError),
@@ -228,7 +226,7 @@ std::size_t SIPResponseMessage::serialize(Defender::Common::BufferPtr_t outBuffe
                  request.protocol_.strLen(),
                  request.protocol_.strStart(baseAddr),
                  toIntegral(status_),
-                 CRLF.c_str());
+                 CRLF.data());
 
     res = 0;
 
@@ -245,16 +243,16 @@ std::size_t SIPResponseMessage::serialize(Defender::Common::BufferPtr_t outBuffe
                      "Content-Length: %lu%s"
                      "%s"
                      "%-40s",
-                     CRLF.c_str(),
+                     CRLF.data(),
                      l,
-                     CRLF.c_str(),
-                     CRLF.c_str(),
+                     CRLF.data(),
+                     CRLF.data(),
                      userData_);
     } else {
         r = snprintf(b,
                      size,
                      "%s",
-                     CRLF.c_str());
+                     CRLF.data());
     }
 
     res += r;

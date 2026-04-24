@@ -33,10 +33,29 @@ enum class LogPriority : std::size_t {
 //!
 class LogOptions {
 public:
+
+    enum class OptionFlags: std::uint16_t {
+        LocalTimeFlag         = 0x0001,
+        HRTimeFlag            = 0x0002,
+        ClockTimeFlag         = 0x0004,
+        TruncateFileFlag      = 0x0008,
+        ProdModeFlag          = 0x0010,
+        FileDestinationFlag   = 0x0020,
+        StreamDestinationFlag = 0x0040,
+        ThreadIDFlag          = 0x0080
+    };
+
     //!
     //! @brief Default option binary mask
     //!
-    static const uint64_t DefaultOptions;
+    static constexpr uint64_t DefaultOptions = std::numeric_limits<std::uint64_t>::max() &
+        ~(toIntegral(OptionFlags::LocalTimeFlag) |
+          toIntegral(OptionFlags::HRTimeFlag) |
+          toIntegral(OptionFlags::ClockTimeFlag) |
+          toIntegral(OptionFlags::TruncateFileFlag) |
+          toIntegral(OptionFlags::ProdModeFlag) |
+          toIntegral(OptionFlags::FileDestinationFlag) |
+          toIntegral(OptionFlags::ThreadIDFlag));
 
     //!
     //! @brief Logger options
@@ -143,15 +162,17 @@ struct LogTraits {
 //! @brief Forked Logger traits
 //!
 struct ForkedLogTraits {
-    static const boost::posix_time::time_duration DefaulFlushPeriod;
-    static const int DefaultStopSignal;
-    static const std::size_t DefaultMessageLength;
-    static const std::size_t DefaultMessageQueueSize;
-    static const char DefaultFieldDelimiterSymbol;
-    static const std::size_t DefaultMaxAttemptNumber;
-    static const Defender::Common::CPUAffinityPolicy DefaultCPUAffinityPolicy;
+    using FlushPeriod_t = std::chrono::microseconds;
+
+    static constexpr auto DefaulFlushPeriod = FlushPeriod_t(2000000);
+    static constexpr int DefaultStopSignal = SIGUSR1;
+    static constexpr std::size_t DefaultMessageLength = 128;
+    static constexpr std::size_t DefaultMessageQueueSize = 4 * 1024;
+    static constexpr char DefaultFieldDelimiterSymbol = ' ';
+    static constexpr std::size_t DefaultMaxAttemptNumber = 1024 * 4;
+    static constexpr Defender::Common::CPUAffinityPolicy DefaultCPUAffinityPolicy = CPUAffinityPolicy::InheritParentProcessPolicy;
+    static constexpr std::size_t DefaultIdlePeriod = 16;
     static const Defender::Common::CPUSet_t DefaultCPUSet;
-    static const std::size_t DefaultIdlePeriod;
 
     //!
     //! @brief Constructor (default)
@@ -183,7 +204,7 @@ struct ForkedLogTraits {
     //! Flush period (forked logger uses a periodic process to flush diagnostic
     //! messages to log destination)
     //!
-    boost::posix_time::time_duration flushPeriod_;
+    FlushPeriod_t flushPeriod_;
 
     //!
     //! Signal used to notify Forked Logger flushing process to stop running

@@ -7,6 +7,8 @@
 #include <boost/algorithm/string.hpp>
 #include <boost/lexical_cast.hpp>
 #include <boost/exception/diagnostic_information.hpp>
+#include <format>
+#include <filesystem>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -24,7 +26,7 @@ const char* FileType = "file";
 const char* DefaultCPUAffinityPolicyValue = "parent-process-inherited";
 
 const ForkedLogPriorityPair_t& getForkedLogPriority(const std::string& sPriority,
-                                                    const boost::filesystem::path& cfgFileName) {
+                                                    const std::filesystem::path& cfgFileName) {
     using LogPriorityMap_t = std::unordered_map<std::string, ForkedLogPriorityPair_t>;
 
     static const LogPriorityMap_t LogPriorityMap =
@@ -41,19 +43,17 @@ const ForkedLogPriorityPair_t& getForkedLogPriority(const std::string& sPriority
 
     const auto item = LogPriorityMap.find(sPriority);
     if (item == LogPriorityMap.end()) {
-        std::ostringstream os;
-        os << "Unsupported/unknown log priority level: ["
-           << sPriority
-           << "] is absent in XML file ["
-           << cfgFileName.string()
-           << "]";
-        GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+        auto error = std::format("Unsupported/unknown log priority level: "
+                                 "[{}] is absent in XML file [{}]",
+                                 sPriority,
+                                 cfgFileName.string());
+        GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
     }
     return item->second;
 }
 
 CPUAffinityPolicy getCPUAffinityPolicy(const std::string& sValue,
-                                       const boost::filesystem::path& cfgFileName) {
+                                       const std::filesystem::path& cfgFileName) {
     using CPUAffinityPolicyMap_t = std::unordered_map<std::string, CPUAffinityPolicy>;
 
     static const CPUAffinityPolicyMap_t CPUAffinityPolicyMap =
@@ -63,19 +63,17 @@ CPUAffinityPolicy getCPUAffinityPolicy(const std::string& sValue,
 
     const auto item = CPUAffinityPolicyMap.find(sValue);
     if (item == CPUAffinityPolicyMap.end()) {
-        std::ostringstream os;
-        os << "Unsupported/unknown CPU affinity type: ["
-           << sValue
-           << "] is absent in XML file ["
-           << cfgFileName.string()
-           << "]";
-        GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+        auto error = std::format("Unsupported/unknown CPU affinity type: "
+                                 "[{}] is absent in XML file [{}]",
+                                 sValue,
+                                 cfgFileName.string());
+        GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
     }
     return item->second;
 }
 
 CPUSet_t getCPUSet(const std::string& sValue,
-                   const boost::filesystem::path& cfgFileName) {
+                   const std::filesystem::path& cfgFileName) {
     CPUSet_t res;
     if (!sValue.empty()) {
         std::vector<std::string> strs;
@@ -92,14 +90,14 @@ CPUSet_t getCPUSet(const std::string& sValue,
 namespace Defender {
 namespace Tools {
 
-void extractForkedLoggerConfiguration(const boost::filesystem::path& cfgFileName,
+void extractForkedLoggerConfiguration(const std::filesystem::path& cfgFileName,
                                       const std::string& hostName,
                                       const ConfigTree_t& cfgTree,
                                       ForkedLoggerConfig& cfg) {
     const ConfigTree_t::value_type root = cfgTree.front();
     const std::string loggerType = getAttrValue<std::string>(root,
-                                                             Sections::Logger,
-                                                             Attributes::Type);
+                                                             Sections::Logger.data(),
+                                                             Attributes::Type.data());
     if (loggerType == StdOutLoggerType) {
         cfg.logTraits_.options_.set<LogOptions::OptionEnum::OptionStream>();
         cfg.destination_ = StdOutLoggerType;
@@ -109,107 +107,103 @@ void extractForkedLoggerConfiguration(const boost::filesystem::path& cfgFileName
     } else if (loggerType == FileType) {
         cfg.logTraits_.options_.set<LogOptions::OptionEnum::OptionFile>();
         cfg.destination_ = getValue<std::string>(root,
-                                                 Sections::Logger);
+                                                 Sections::Logger.data());
         if (strToBool(getAttrValue<std::string>(root,
-                                                Sections::Logger,
-                                                Attributes::Truncate,
-                                                Values::No))) {
+                                                Sections::Logger.data(),
+                                                Attributes::Truncate.data(),
+                                                Values::No.data()))) {
             cfg.logTraits_.options_.set<LogOptions::OptionEnum::OptionFileTruncate>();
         } else {
             cfg.logTraits_.options_.set<LogOptions::OptionEnum::OptionFileAppend>();
         }
     } else {
-        std::ostringstream os;
-        os << "Invalid/unsupported forked logger type: ["
-           << loggerType
-           << "] in XML file ["
-           << cfgFileName.string()
-           << "]";
-        GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+        auto error = std::format("Invalid/unsupported forked logger type: "
+                                 "[{}] in XML file [{}]",
+                                 loggerType,
+                                 cfgFileName.string());
+        GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
     }
 
-    const ForkedLogPriorityPair_t& priority = getForkedLogPriority(getAttrValue<std::string>(root,
-                                                                                             Sections::Logger,
-                                                                                             Attributes::Priority),
+    const std::string priorityAttr = getAttrValue<std::string>(root,
+                                                               Sections::Logger.data(),
+                                                               Attributes::Priority.data());
+    const ForkedLogPriorityPair_t& priority = getForkedLogPriority(priorityAttr,
                                                                    cfgFileName);
     cfg.logTraits_.logPriority_ = priority.first;
     if (priority.second) {
         cfg.logTraits_.options_.set<LogOptions::OptionEnum::OptionProdMode>();
     }
     if (strToBool(getAttrValue<std::string>(root,
-                                            Sections::Logger,
-                                            Attributes::Clock,
-                                            Values::Yes))) {
+                                            Sections::Logger.data(),
+                                            Attributes::Clock.data(),
+                                            Values::Yes.data()))) {
         cfg.logTraits_.options_.set<LogOptions::OptionEnum::OptionClockTimestamp>();
     } else {
         cfg.logTraits_.options_.set<LogOptions::OptionEnum::OptionHumanReadableTimestamp>();
     }
 
     if (strToBool(getAttrValue<std::string>(root,
-                                            Sections::Logger,
-                                            Attributes::LocalTime,
-                                            Values::No))) {
+                                            Sections::Logger.data(),
+                                            Attributes::LocalTime.data(),
+                                            Values::No.data()))) {
         cfg.logTraits_.options_.set<LogOptions::OptionEnum::OptionLocalTime>();
     } else {
         cfg.logTraits_.options_.set<LogOptions::OptionEnum::OptionUTCTime>();
     }
 
     if (strToBool(getAttrValue<std::string>(root,
-                                            Sections::Logger,
-                                            Attributes::ThreadId,
-                                            Values::No))) {
+                                            Sections::Logger.data(),
+                                            Attributes::ThreadId.data(),
+                                            Values::No.data()))) {
         cfg.logTraits_.options_.set<LogOptions::OptionEnum::OptionThreadID>();
     }
 
     cfg.logTraits_.logSource_ = getAttrValue<std::string>(root,
-                                                          Sections::Logger,
-                                                          Attributes::Id);
+                                                          Sections::Logger.data(),
+                                                          Attributes::Id.data());
 
     cfg.forkedLogTraits_.hostName_ = hostName;
     cfg.forkedLogTraits_.sharedMemorySegmentName_ = getAttrValue<std::string>(root,
-                                                                              Sections::Logger,
-                                                                              Attributes::ShMemSegmentName);
+                                                                              Sections::Logger.data(),
+                                                                              Attributes::ShMemSegmentName.data());
     cfg.forkedLogTraits_.messageLength_ = getAttrValue<size_t>(root,
-                                                               Sections::Logger,
-                                                               Attributes::MsgLength,
+                                                               Sections::Logger.data(),
+                                                               Attributes::MsgLength.data(),
                                                                ForkedLogTraits::DefaultMessageLength);
     cfg.forkedLogTraits_.messageQueueSize_ = getAttrValue<size_t>(root,
-                                                                  Sections::Logger,
-                                                                  Attributes::QueueSize,
+                                                                  Sections::Logger.data(),
+                                                                  Attributes::QueueSize.data(),
                                                                   ForkedLogTraits::DefaultMessageQueueSize);
-    cfg.forkedLogTraits_.flushPeriod_ = boost::posix_time::microseconds(getAttrValue<size_t>(root,
-                                                                                             Sections::Logger,
-                                                                                             Attributes::FlushPeriod,
-                                                                                             ForkedLogTraits::DefaulFlushPeriod.total_microseconds()));
+    cfg.forkedLogTraits_.flushPeriod_ = ForkedLogTraits::FlushPeriod_t(getAttrValue<size_t>(root,
+                                                                                            Sections::Logger.data(),
+                                                                                            Attributes::FlushPeriod.data(),
+                                                                                            ForkedLogTraits::DefaulFlushPeriod.count()));
     cfg.forkedLogTraits_.stopSignal_ = getAttrValue<int>(root,
-                                                         Sections::Logger,
-                                                         Attributes::StopSignal,
+                                                         Sections::Logger.data(),
+                                                         Attributes::StopSignal.data(),
                                                          ForkedLogTraits::DefaultStopSignal);
     cfg.forkedLogTraits_.cpuAffinityPolicy_ = getCPUAffinityPolicy(getAttrValue<std::string>(root,
-                                                                                             Sections::Logger,
-                                                                                             Attributes::CPUAffinity,
+                                                                                             Sections::Logger.data(),
+                                                                                             Attributes::CPUAffinity.data(),
                                                                                              DefaultCPUAffinityPolicyValue),
                                                                    cfgFileName);
     cfg.forkedLogTraits_.cpuSet_ = getCPUSet(getAttrValue<std::string>(root,
-                                                                       Sections::Logger,
-                                                                       Attributes::CPUs,
+                                                                       Sections::Logger.data(),
+                                                                       Attributes::CPUs.data(),
                                                                        ""),
                                              cfgFileName);
 
     if (cfg.forkedLogTraits_.cpuAffinityPolicy_ == CPUAffinityPolicy::SetProcessCPUAffinityPolicy &&
         cfg.forkedLogTraits_.cpuSet_.empty()) {
-        std::ostringstream os;
-        os << "["
-           << Attributes::CPUs
-           << "] attribute is empty/missing even ["
-           << Attributes::CPUAffinity
-           << "] is [preset]";
-        GL_FORKED_LOG_THROW(std::runtime_error(os.str()));
+        auto error = std::format("[{}] attribute is empty/missing even [{}] is [preset]",
+                                 Attributes::CPUs,
+                                 Attributes::CPUAffinity);
+        GL_FORKED_LOG_THROW(std::runtime_error(std::move(error)));
     }
 
     cfg.forkedLogTraits_.idlePeriod_ = getAttrValue<size_t>(root,
-                                                            Sections::Logger,
-                                                            Attributes::IdlePeriod,
+                                                            Sections::Logger.data(),
+                                                            Attributes::IdlePeriod.data(),
                                                             ForkedLogTraits::DefaultIdlePeriod);
 }
 

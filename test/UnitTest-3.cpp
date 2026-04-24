@@ -27,7 +27,7 @@ using namespace Defender::Common;
 namespace bip = boost::interprocess;
 
 namespace {
-const boost::posix_time::nanoseconds testNanoseconds(10);
+const std::chrono::nanoseconds testNanoseconds(10);
 const std::size_t TxtMessageSize = 128;
 
 struct QueueValue {
@@ -100,12 +100,13 @@ struct ShMemTestSegmentData {
     std::size_t postedDataHash_;
 };
 
+using ShMemTestSegmentDataAlignedStorage_t = Defender::Common::AlignedStorage<ShMemTestSegmentData>;
 using ShMemSegmentManager = bip::managed_shared_memory::segment_manager;
 using ShMemTestSegmentDataAllocator_t = bip::allocator<ShMemTestSegmentData, ShMemSegmentManager>;
 
 using ResultMap_t = std::unordered_map<pid_t, std::pair<ShMemTestSegmentData, std::size_t>>;
 
-using AlignedNodeStorage_t = AlignedMPMCBQueueNode<QueueValue>::AlignedNodeStorage_t;
+using AlignedNodeStorage_t = AlignedMPMCBQueueNodeStraights<QueueValue>::AlignedNodeStorage_t;
 using ShMemQueueAllocator = bip::allocator<AlignedNodeStorage_t,
                                            bip::managed_shared_memory::segment_manager>;
 
@@ -238,8 +239,11 @@ BOOST_AUTO_TEST_CASE(test_case_1) {
     ResultMap_t resMap;
     std::size_t receivedCount = 0;
 
-    const std::size_t ShMemSegmentSize = Defender::Common::calculateQueueSize<Queue_t>(Capacity) +
-        sizeof(std::aligned_storage<sizeof(ShMemTestSegmentData), std::alignment_of<ShMemTestSegmentData>::value>::type) * ProducerNumber +
+    ///// const std::size_t ShMemSegmentSize = Defender::Common::calculateQueueSize<Queue_t>(Capacity) +
+    /////     sizeof(std::aligned_storage<sizeof(ShMemTestSegmentData), std::alignment_of<ShMemTestSegmentData>::value>::type) * ProducerNumber +
+    /////     1024;
+    constexpr std::size_t ShMemSegmentSize = Queue_t::calculateStorageSize(Capacity) +
+        sizeof(ShMemTestSegmentDataAlignedStorage_t) * ProducerNumber +
         1024;
 
     BOOST_TEST_MESSAGE("Queue item size: ["

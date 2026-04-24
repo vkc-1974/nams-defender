@@ -2,12 +2,14 @@
 // Author	:Victor Kovalevich
 // Created	:Wed Dec  2 23:41:55 2020
 #pragma once
+
 #include "Defender/Common/ForkedLog.h"
 #include <boost/asio.hpp>
 #include <boost/pool/object_pool.hpp>
 #include <memory>
 #include <atomic>
 #include <type_traits>
+#include <memory_resource>
 
 //!
 //! @defgroup memory_management Data structures and routines used for fast memory allocation operations
@@ -15,83 +17,6 @@
 
 namespace Defender {
 namespace Tools {
-
-//!
-//! @ingroup memory_management
-//!
-//! @brief Class template implementing object delete operation
-//!        used by std::unique_ptr<> specialization
-//!
-//! @tparam T object type
-//! @tparam Pool object memory pool type used for fast memory allocation
-//!              operations
-//!
-template <class T, class Pool /*= boost::object_pool<T>*/>
-class PoolDeleter {
-public:
-    //!
-    //! @brief Constructor
-    //!
-    //! @param[in] pool object memory pool
-    //!
-    PoolDeleter(Pool& pool)
-        : pool_(pool) {
-    }
-
-    //!
-    //! @brief Function operator intended to release passed object in the
-    //!        proper way (put it back into memory pool)
-    //!
-    //! @param[in] p object to be deleted (relesed)
-    //!
-    void operator()(T* p) const {
-        pool_.destroy(p);
-    }
-
-private:
-    //!
-    //! The reference to object memory pool
-    //!
-    Pool& pool_;
-};
-
-//!
-//! @ingroup memory_management
-//!
-//! @brief Class template implementing buffer delete operation
-//!        used by std::unique_ptr<> specialization
-//!
-//! @tparam T buffer type
-//! @tparam Pool memory pool type
-//!
-template <class T, class Pool /*= boost::pool<>*/>
-class PoolReleaser {
-public:
-    //!
-    //! @brief Constructor
-    //!
-    //! @param[in] pool memory pool
-    //!
-    PoolReleaser(Pool& pool)
-        : pool_(pool) {
-    }
-
-    //!
-    //! @brief Function operator intended to release passed buffer in the
-    //!        proper way (put it back into memory pool)
-    //!
-    //! @param[in] p buffer to be relesed
-    //!
-    void operator()(T* p) const {
-        pool_.free(p);
-    }
-
-private:
-    //!
-    //! The reference to buffer memory pool
-    //!
-    Pool& pool_;
-};
 
 //!
 //! @ingroup defender_app
@@ -121,7 +46,7 @@ public:
     //!
     //! @param[in] ioService ASIO service context
     //!
-    LockedSocket(boost::asio::io_service& ioService)
+    LockedSocket(boost::asio::io_context& ioService)
         : busy_(false),
           socket_(ioService) {
     }
@@ -132,7 +57,7 @@ public:
     //! @param[in] ioService ASIO service context
     //! @param[in] bindData end point address to bind the socket to
     //!
-    LockedSocket(boost::asio::io_service& ioService,
+    LockedSocket(boost::asio::io_context& ioService,
                  const BindData_t& bindData)
         : busy_(false),
           socket_(ioService, bindData) {
@@ -213,23 +138,24 @@ private:
     Socket socket_;
 };
 
-//!
-//! @ingroup memory_management
-//!
-//! @brief Unique Pointer to an object
-//!
-//! @tparam T object type
-//!
-template <class T> using PoolObjUPtr = std::unique_ptr<T, PoolDeleter<T, boost::object_pool<T>>>;
+using MemoryPool_t = std::pmr::unsynchronized_pool_resource;
 
-//!
-//! @ingroup memory_management
-//!
-//! @brief Unique Pointer to a buffer
-//!
-//! @tparam T buffer type
-//!
-template <class T> using PoolUPtr = std::unique_ptr<T, PoolReleaser<T, boost::pool<>>>;
+template <class Type,
+          class MemoryResourcePool = MemoryPool_t>
+struct PoolDeleter {
+    using Type_t = Type;
+    using TypePtr_t = std::add_pointer_t<Type_t>;
+    using PoolType_t = MemoryResourcePool;
+
+    PoolType_t& pool_;
+
+    void operator()(TypePtr_t ptr) const noexcept {
+        if (ptr) {
+            // Pull the memory segment back into the pool
+            pool_.deallocate(ptr, sizeof(Type_t), alignof(Type_t));
+        }
+    }
+};
 
 //!
 //! @ingroup memory_management
@@ -238,51 +164,55 @@ template <class T> using PoolUPtr = std::unique_ptr<T, PoolReleaser<T, boost::po
 //!
 //! @tparam T object/buffer type
 //!
-template <class T> using Ptr = T*;
+template <class T> using Pointer = std::add_pointer_t<T>;
+
+template <class T> using SharedPointer = std::shared_ptr<T>;
+
+template <class T, class Deleter = PoolDeleter<T>> using UniquePointer = std::unique_ptr<T, Deleter>;
 
 using IPAddress_t = boost::asio::ip::address;
-using IPAddressPtr_t = Ptr<IPAddress_t>;
-using IPAddressSPtr_t = std::shared_ptr<IPAddress_t>;
-using IPAddressUPtr_t = PoolObjUPtr<IPAddress_t>;
+using IPAddressPtr_t = Pointer<IPAddress_t>;
+using IPAddressSPtr_t = SharedPointer<IPAddress_t>;
+using IPAddressUPtr_t = UniquePointer<IPAddress_t>;
 
-using DeadlineTimer_t = boost::asio::deadline_timer;
-using DeadlineTimerPtr_t = Ptr<DeadlineTimer_t>;
-using DeadlineTimerSPtr_t = std::shared_ptr<DeadlineTimer_t>;
-using DeadlineTimerUPtr_t = PoolObjUPtr<DeadlineTimer_t>;
+using DeadlineTimer_t = boost::asio::steady_timer;
+using DeadlineTimerPtr_t = Pointer<DeadlineTimer_t>;
+using DeadlineTimerSPtr_t = SharedPointer<DeadlineTimer_t>;
+using DeadlineTimerUPtr_t = UniquePointer<DeadlineTimer_t>;
 
 using UDPEndPoint_t = boost::asio::ip::udp::endpoint;
-using UDPEndPointPtr_t = Ptr<UDPEndPoint_t>;
-using UDPEndPointSPtr_t = std::shared_ptr<UDPEndPoint_t>;
-using UDPEndPointUPtr_t = PoolObjUPtr<UDPEndPoint_t>;
+using UDPEndPointPtr_t = Pointer<UDPEndPoint_t>;
+using UDPEndPointSPtr_t = SharedPointer<UDPEndPoint_t>;
+using UDPEndPointUPtr_t = UniquePointer<UDPEndPoint_t>;
 
 using UDPSocket_t = LockedSocket<boost::asio::ip::udp::socket, UDPEndPoint_t>;
-using UDPSocketPtr_t = Ptr<UDPSocket_t>;
-using UDPSocketSPtr_t = std::shared_ptr<UDPSocket_t>;
-using UDPSocketUPtr_t = PoolObjUPtr<UDPSocket_t>;
+using UDPSocketPtr_t = Pointer<UDPSocket_t>;
+using UDPSocketSPtr_t = SharedPointer<UDPSocket_t>;
+using UDPSocketUPtr_t = UniquePointer<UDPSocket_t>;
 
 using TCPAcceptor_t = boost::asio::ip::tcp::acceptor;
-using TCPAcceptorPtr_t = Ptr<TCPAcceptor_t>;
-using TCPAcceptorSPtr_t = std::shared_ptr<TCPAcceptor_t>;
-using TCPAcceptorUPtr_t = PoolObjUPtr<TCPAcceptor_t>;
+using TCPAcceptorPtr_t = Pointer<TCPAcceptor_t>;
+using TCPAcceptorSPtr_t = SharedPointer<TCPAcceptor_t>;
+using TCPAcceptorUPtr_t = UniquePointer<TCPAcceptor_t>;
 
 using TCPEndPoint_t = boost::asio::ip::tcp::endpoint;
-using TCPEndPointPtr_t = Ptr<TCPEndPoint_t>;
-using TCPEndPointSPtr_t = std::shared_ptr<TCPEndPoint_t>;
-using TCPEndPointUPtr_t = PoolObjUPtr<TCPEndPoint_t>;
+using TCPEndPointPtr_t = Pointer<TCPEndPoint_t>;
+using TCPEndPointSPtr_t = SharedPointer<TCPEndPoint_t>;
+using TCPEndPointUPtr_t = UniquePointer<TCPEndPoint_t>;
 
 using TCPSocket_t = LockedSocket<boost::asio::ip::tcp::socket, TCPEndPoint_t>;
-using TCPSocketPtr_t = Ptr<TCPSocket_t>;
-using TCPSocketSPtr_t = std::shared_ptr<TCPSocket_t>;
-using TCPSocketUPtr_t = PoolObjUPtr<TCPSocket_t>;
+using TCPSocketPtr_t = Pointer<TCPSocket_t>;
+using TCPSocketSPtr_t = SharedPointer<TCPSocket_t>;
+using TCPSocketUPtr_t = UniquePointer<TCPSocket_t>;
 
 using BufferPtr_t = Defender::Common::BufferPtr_t;
-using BufferSPtr_t = std::shared_ptr<std::remove_pointer<BufferPtr_t>::type>;
-using BufferUPtr_t = PoolUPtr<std::remove_pointer<BufferPtr_t>::type>;
+using BufferSPtr_t = SharedPointer<std::remove_pointer_t<BufferPtr_t>>;
+using BufferUPtr_t = UniquePointer<std::remove_pointer_t<BufferPtr_t>>;
 
 using AtomicBool_t = std::atomic_bool;
-using AtomicBoolPtr_t = Ptr<AtomicBool_t>;
-using AtomicBoolSPtr_t = std::shared_ptr<AtomicBool_t>;
-using AtomicBoolUPtr_t = PoolObjUPtr<AtomicBool_t>;
+using AtomicBoolPtr_t = Pointer<AtomicBool_t>;
+using AtomicBoolSPtr_t = SharedPointer<AtomicBool_t>;
+using AtomicBoolUPtr_t = UniquePointer<AtomicBool_t>;
 
 }  // namespace Tools
 }  // namespace Defender

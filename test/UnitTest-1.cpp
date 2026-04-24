@@ -18,7 +18,7 @@ using namespace Defender::Common;
 namespace bip = boost::interprocess;
 
 namespace {
-const boost::posix_time::nanoseconds testNanoseconds(10);
+const std::chrono::nanoseconds testNanoseconds(10);
 
 struct QueueValue {
     std::uint64_t f1_;
@@ -26,7 +26,7 @@ struct QueueValue {
     bool f3_;
 };
 
-using AlignedNodeStorage_t = AlignedMPMCBQueueNode<QueueValue>::AlignedNodeStorage_t;
+using AlignedNodeStorage_t = AlignedMPMCBQueueNodeStraights<QueueValue>::AlignedNodeStorage_t;
 using ShMemQueueAllocator = bip::allocator<AlignedNodeStorage_t,
                                            bip::managed_shared_memory::segment_manager>;
 
@@ -131,11 +131,11 @@ doTest(Queue_t& q) {
 
     size_t lastIterationAttempts = 0;
 
-    std::thread conThread(consumer<Queue_t>,
-                          std::ref(q),
-                          std::ref(receivedMsgs),
-                          std::ref(consumerData),
-                          std::ref(lastIterationAttempts));
+    std::jthread conThread(consumer<Queue_t>,
+                           std::ref(q),
+                           std::ref(receivedMsgs),
+                           std::ref(consumerData),
+                           std::ref(lastIterationAttempts));
 
     for (std::size_t idx = 0; idx < Iterations; idx++) {
         std::size_t attempts = MaxAttempts;
