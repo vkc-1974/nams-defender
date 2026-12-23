@@ -1,41 +1,125 @@
-NAMS Defender Daemon POC (Proof of Concept) {#mainpage}
-===========================================
+# NAMS Defender Daemon (POC)
 
-[TOC]
+## Contents
 
-# Introduction
+- [Introduction](#toc-introduction)
+- [Build and test](#toc-build-and-test)
+  - [Fedora Linux 44](#toc-fedora-linux-44)
+  - [Install](#toc-install)
+- [Run the daemon](#toc-run-the-daemon)
+- [XML configuration](#toc-xml-configuration)
+  - [Logger options](#toc-logger-options)
+  - [SIP processor and listeners](#toc-sip-processor-and-listeners)
+- [Project layout](#toc-project-layout)
 
-NAMS Defender is planned to be used as a part of NAMS Firefly CS communication
-platform. It is a part of froud detecting sub-system.
-NAMS Defender is a daemon that listens inbound SIP INVITE requests and makes
-a ddecision if the call can go on or should be rejected.
+<a name="toc-introduction"></a>
 
-# Installation
+## Introduction
 
-Please consult INSTALL file to get known how to build NAMS Defender software.
+NAMS Defender is a proof-of-concept SIP INVITE filtering daemon originally planned for the NAMS Firefly CS communication platform. The intended application is to inspect inbound SIP INVITE requests and decide whether to allow or reject a call.
 
-# Supported options
+This repository is a prototype, not a production-ready filtering service. The SIP decision logic is incomplete; the current processing path returns `503 Service Unavailable` as a placeholder. Database configuration is reserved for future work and is not currently used.
 
-NAMS Defender application can be passed following options
+<a name="toc-build-and-test"></a>
 
+## Build and test
+
+<a name="toc-fedora-linux-44"></a>
+
+### Fedora Linux 44
+
+The project uses GNU Autotools, requires a C++23-capable compiler and Boost 1.83 or newer. The default build also compiles the spdlog comparison benchmark.
+
+Install the Fedora packages:
+
+```sh
+sudo dnf install gcc-c++ make autoconf automake libtool autoconf-archive \
+    boost-devel boost-program-options boost-test spdlog-devel
 ```
-  -h [ --help ]                         Show help
-  -v [ --version ]                      Show version
-  -c [ --config ] arg (="/etc/nams/defenderd/defenderd.xml.cfg")
-                                        Application configuration file
-  -p [ --pid ] arg (="/var/run/nams/defenderd/defenderd.pid")
-                                        Application pid file
-  -n [ --no-daemonize ]                 Run the application as an usual 
-                                        application (not daemonize)
+
+Doxygen output is optional. To build it, also install `doxygen` and `graphviz`.
+
+A Git checkout may not include generated Autotools files. Bootstrap them from the repository root:
+
+```sh
+aclocal
+libtoolize
+autoheader
+automake --add-missing
+autoconf
 ```
 
-# Configuration
+Then use an out-of-tree build. These options use Fedora's usual `/usr` and `/etc` layout and skip optional documentation generation:
 
-Default NAMS Defender service configuration file is
+```sh
+mkdir -p build
+cd build
+../configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var \
+    --disable-doxygen-doc --disable-doxygen-dot
+make -j4
+make check
+```
+
+`make check` runs all 12 Boost.Test executables, including high-volume multithreaded and multi-process logger stress tests (`UnitTest-6` and `UnitTest-7`); allow time for the full suite. To build and run one test executable instead:
+
+```sh
+make -C test test-8
+```
+
+To run a single test case after building it:
+
+```sh
+./test/unit-test-8 --run_test=Defender_Common_UnitTest_8/test_case_1
+```
+
+To generate the Doxygen documentation, configure without `--disable-doxygen-doc` and `--disable-doxygen-dot`, then run `make doxygen-doc`.
+
+<a name="toc-install"></a>
+
+### Install
+
+For a local staged install, from the build directory use:
+
+```sh
+make install DESTDIR="$PWD/stage"
+```
+
+The systemd unit and packaged configuration use the configured `sysconfdir` and `localstatedir`. With the Fedora command above, the standard service configuration is:
 
 `/etc/nams/defenderd/xml.cfg.d/defenderd.xml.cfg`
 
-For example:
+The service unit passes this path explicitly to `defenderd`. The compiled-in CLI default uses the same path.
+
+<a name="toc-run-the-daemon"></a>
+
+## Run the daemon
+
+The command-line options are:
+
+| Option                 | Description                                                                                    |
+|------------------------|------------------------------------------------------------------------------------------------|
+| `-h`, `--help`         | Show help.                                                                                     |
+| `-v`, `--version`      | Show the version.                                                                              |
+| `-c`, `--config`       | XML configuration file; defaults to `<sysconfdir>/nams/defenderd/xml.cfg.d/defenderd.xml.cfg`. |
+| `-p`, `--pid`          | PID file; defaults to `<localstatedir>/run/nams/defenderd/defenderd.pid`.                      |
+| `-n`, `--no-daemonize` | Run in the foreground. In this mode a PID file is not required.                                |
+
+A foreground run is useful for local debugging, for example:
+
+```sh
+./src/defenderd --no-daemonize \
+    --config /etc/nams/defenderd/xml.cfg.d/defenderd.xml.cfg
+```
+
+The application handles `SIGTERM`; `SIGINT` is handled in foreground mode. The systemd unit, init script, and tmpfiles configuration are generated from templates under `systemd/`, `etc/`, and `tmpfiles.d/`.
+
+<a name="toc-xml-configuration"></a>
+
+## XML configuration
+
+The installed sample configuration is under `<sysconfdir>/nams/defenderd/xml.cfg.d/defenderd.xml.cfg`. The top-level XML element is `<defender>`; it may contain `<logger>`, `<sip-processor>`, and `<db-connection>` elements.
+
+Example:
 
 ```xml
 <defender>
@@ -52,157 +136,63 @@ For example:
       queue_size="131072"
       flush_period="500"
       stop_signal="15"
-      cpu_afinity="preset"
-      cpus="5">/var/log/nams/defenderd/defenderd.log</logger>
-  <sip-processor number="4" buffer_length="2048" buffer_pool_size="64" timeout="5000000" read_buffer="134217728">
-    <listener ipv4="127.1.1.11" port="11100" protocol="udp"/>
-    <listener ipv4="127.1.1.22" port="11200" protocol="udp"/>
-    <listener ipv4="127.1.1.33" port="11300" protocol="udp"/>
-    <listener ipv4="127.1.1.11" port="11100" protocol="tcp"/>
-    <listener ipv4="127.1.1.22" port="11200" protocol="tcp"/>
-    <listener ipv4="127.1.1.33" port="11300" protocol="tcp"/>
+      cpu_afinity="parent-process-inherited"
+      idle_period="16">/var/log/nams/defenderd/defenderd.log</logger>
+  <sip-processor number="6" buffer_length="2048" buffer_pool_size="64"
+                  timeout="5000000" read_buffer="134217728">
+    <listener ipv4="127.0.0.1" port="5060" protocol="udp"/>
+    <listener ipv4="127.0.0.1" port="5060" protocol="tcp"/>
   </sip-processor>
-  <db-connection>postgresql://user:secret@localhost/otherdb</db-connection>
+  <db-connection>postgresql://user:password@localhost/database</db-connection>
 </defender>
 ```
 
-This is an XML file consting of following sections:
+The database connection element is currently unused. Change the example credentials before using the XML elsewhere; do not put real secrets in a checked-in configuration.
 
-* defender - root tag
+<a name="toc-logger-options"></a>
 
-* defender/logger - fast logger configuration
+### Logger options
 
-* defender/sip-processor - SIP processors specific options
+`ForkedLog` is the project's asynchronous logger. The application process formats and publishes records into a shared-memory queue; a separate consumer process writes them to a file, `stdout`, or `stderr`.
 
-* defender/db-connection - database connections options (will be used in future releases)
+- `id` is the application/source label.
+- `type` selects `file`, `stdout`, or `stderr`. For `file`, the text inside `<logger>` is the destination path.
+- `truncate` accepts `y` or `n`; `n` appends to the file.
+- `clock` accepts `y` for seconds and nanoseconds since the Epoch, or `n` for a human-readable timestamp.
+- `local_time` selects local time (`y`) or UTC (`n`) for human-readable timestamps.
+- `thread_id` includes the source thread ID when set to `y`.
+- `priority` sets the most verbose enabled level: `DEBUG`, `INFO`, `NOTICE`, `WARN`, `ERROR`, `CRIT`, `ALERT`, `FATAL`, or `EMERG`. `PROD` is also accepted and selects the production mode at `ERROR` level.
+- `sh_mem_segment_name` names the interprocess shared-memory segment. It must not collide with another running logger instance.
+- `msg_length` selects a message buffer size. Supported values are `128`, `256`, `512`, `1024`, `2048`, `4096`, and `8198`; oversized messages are truncated.
+- `queue_size` is the number of queue slots and must be a power of two.
+- `flush_period` is the consumer polling period in microseconds.
+- `stop_signal` is the signal used to stop the consumer process.
+- `cpu_afinity` selects `parent-process-inherited`, `any-apart-parent`, or `preset`. The spelling `cpu_afinity` is the configuration key currently expected by the parser; keep it as written. With `preset`, provide a comma-separated `cpus` attribute.
+- `idle_period` sets how many empty polling cycles occur before the consumer forces a flush.
+- `cpus` is a comma-separated list of CPU IDs; it is required when `cpu_afinity="preset"`.
 
-## Fast logger section
+The required logger attributes are `id`, `type`, `priority`, and `sh_mem_segment_name`. If omitted, optional values default to append mode (`truncate="n"`), epoch clock (`clock="y"`), UTC (`local_time="n"`), no thread ID (`thread_id="n"`), message buffer 128 bytes, queue size 4096, flush period 2,000,000 microseconds, stop signal `SIGUSR1`, inherited CPU affinity, and `idle_period=16`. For `type="file"`, the logger element must contain the destination path.
 
-NAMS Defender uses fast splitted logger facility based on asynchronous model:
+The queue and output are in memory/buffers, not a durable journal. Records that have not reached the destination may be lost if the consumer or host fails. The current implementation is intended for one producer process per shared-memory segment; multiple logging threads within that process are exercised by the tests, but multiple independent producer processes are not a supported contract. The special signal-oriented logger overloads have not been established as async-signal-safe and should not be assumed safe to call from a POSIX signal handler.
 
-* message producer and message consumer runs in separate processes' context;
+If the daemon exits abnormally, its shared-memory segment may remain under `/dev/shm`. Identify the exact segment and verify that no process is using it before removing it; never remove a segment while the daemon or its consumer is running.
 
-* message producer just consumes a diagnostic message and puts it to message
-  consumer;
+<a name="toc-sip-processor-and-listeners"></a>
 
-* message consumer is a periodic running process that collects posted
-  diagnostic messages and puts them to a file (or a stream)
+### SIP processor and listeners
 
-Supported attributes:
+- `number` is the number of SIP processor threads.
+- `buffer_length` is the packet/message buffer size in bytes; received data must fit.
+- `buffer_pool_size` is the pool size for receive/send buffers.
+- `timeout` is a timeout in microseconds.
+- `read_buffer` is the socket receive-buffer size in bytes.
+- Each `<listener>` specifies an IPv4 address, port, and `udp` or `tcp` transport.
 
-* id - a source application name;
+<a name="toc-project-layout"></a>
 
-* type - type of message destionation, supported values:
-  * file - a file, log destination file name is extracted from `logger` tag
-           value (see example above)
-  * stdout - standard out stream
-  * stderr - standard error stream
+## Project layout
 
-* truncate - boolean flag if destination file is truncated ("y") or
-             appended ("n")
-
-* clock - boolean flag if message timestanp is represented in clocks
-          ("y') - `seconds.nanoseconds` sinthe the Epoch or in human readable
-           format ("n")
-
-* local_time - boolean flag if message tmestamp is represented in local time
-               format ("y") or in UTC ("n")
-
-* thread_id - boolean flag if message's source thread id is put into resulting
-              log ("y") or is missed ("n")
-
-* priority - max log detalization level; following values are supported
-             * DEBUG
-             * INFO
-             * NOTICE
-             * WARN
-             * ERROR / PROD
-             * CRIT
-             * ALERT
-             * FATAL
-             * EMERG
-
-* sh_mem_segment_name - name of system wide accessible shared memory segment name
-                       (used for fast interprcess communications)
-                       
-                       **NOTE:** the segment may keep present in the system if NAMS
-                                 Defender service stops running abnormally (e.g. the
-                                 appliation crashed); in such the case please examine
-                                 `/dev/shm` directory and remove it manually; do not
-                                 remove it when the application is running
-
-* msg_length - max length of a diagnostic message; if a message is longer it is
-               truncated; due to implementation specific following values are
-               just supported:
-               * 128
-               * 256
-               * 512
-               * 1024
-               * 2048
-               * 4096
-               * 8198
-
-* queue_size - size of the queue used for interprocess communications to retransmit
-               a diagnostic message from message producer to message consumer side;
-               NOTE: passed value should be the power of 2!
-
-* flush_period - period value in microseconds used by message consumer process to
-                 get posted diagnostic messages and put them to log destination
-
-* stop_signal - signal number used to stop message consumer process
-
-* cpu_afinity - CPU affinity policy applied to message consumer process; following
-                values are supported:
-                * parent-process-inherited - inherit parent process affinity policy
-                * any-apart-parent - use any CPU unit apart one where parent process
-                                     is running
-                * preset - use CPU units enumerated in `cpus` attribute
-
-* cpus - comma separated list of CPU unit ids used to pin message consumer process on
-
-## SIP processors section
-
-Supported attributes:
-
-* number - number of threads spawned to process inbound SIP requests (INVITE)
-
-* buffer_length - size of a buffer instance used to receive a request, send
-                  a response
-                  
-                  **NOTE:** please keep in mind that due to performance reasons received/sent
-                            message should not be greter than a buffer; a buffer can contain
-                            some messages (in other words it can be greater than expected
-                            message size)
-
-* buffer_pool_size - size of buffer pools where receive/send buffers are allocated from
-                     (performance reasons)
-
-* timeout - time period in microseconds used to receive/send messages
-
-* read_buffer - socket read buffer size
-
-### SIP listeners
-
-Listener section (tag) allows to specify a communication channel to receive
-a SIP request from; supported attributes:
-
-* ipv4 - IPv4 address of network interface to bind the listener to
-
-* port - UDP or TCP port number listener is waiting inbound request/connection
-         requests on
-
-* protocol - protocol type, following values are allowed:
-             * udp - UDP/IP
-             * tcp - TCP/IP
-
-## Database section
-
-`db-connection` tag contains a DB Connection string used to set up a connection
-to a database (will be supported in future releases)
-
-# Signal handling
-
-NAMS Defender can be stopped due to following signals delivery:
-
-* SIGTERM
-* SIGINT (just in not daemonized mode)
+- `src/DefenderdMain.cpp` is the daemon entry point; `src/Makefile.am` builds `defenderd` and the static `libdefender` library.
+- `include/Defender/Common/Impl/ForkedLogBase.h` and `include/Defender/Common/MPMCBoundedQueue.h` contain the core ForkedLog and shared-memory queue implementation.
+- `test/` contains the Boost.Test programs; `bench/` contains logger benchmarks, including a comparison with spdlog.
+- `systemd/`, `etc/`, and `tmpfiles.d/` contain service and installation templates.

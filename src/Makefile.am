@@ -20,7 +20,7 @@ noinst_LTLIBRARIES = \
 bin_PROGRAMS = \
 	defenderd
 
-DEFENDERD_CFG_FILE_PATH = ${sysconf_nams_defenderddir}/defenderd.xml.cfg
+DEFENDERD_CFG_FILE_PATH = ${sysconf_nams_defenderddir}/xml.cfg.d/defenderd.xml.cfg
 DEFENDERD_PID_FILE_PATH = ${localstate_run_nams_defenderddir}/defenderd.pid
 
 nodist_localstate_log_nams_defenderd_DATA = \

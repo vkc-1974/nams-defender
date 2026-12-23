@@ -16,21 +16,17 @@ without warranty of any kind.
    If you have no autotools (automake/autoconf/libtool) facilities
 installed in given project tree (that is usuall if you have got
 source code from git repository) you have to do it manually.
-Please get sure you have following software packages installed:
+Please make sure the following build dependencies are installed:
 
-* automake-1.16 or hgher
-* autoconf-2.70 or higher
-* libtool-2.4.6 or higher
-* autoconf-archive-2017.03.21 or higher
-* boost-1.69 or higher
-* gcc-4.8 or higher
+* automake 1.16 or newer
+* autoconf 2.70 or newer
+* libtool 2.4.6 or newer
+* autoconf-archive
+* Boost 1.83 or newer (including Program Options and Unit Test Framework)
+* a C++23-capable C++ compiler
+* spdlog development files (the default build includes the spdlog benchmark)
 
-   If you would like to create a docuentation package please
-install following kinds of the software:
-
-* graphviz
-* dia
-* doxygen
+Doxygen documentation is optional. To build it, install Doxygen and Graphviz.
 
   Please consult your Linux distributive manual how to do it or
 install enumerated kinds of the software by using of its source
@@ -91,7 +87,7 @@ may remove or edit it.
   1. `cd` to the directory containing the package's source code and type
      `./configure` to configure the package for your system.
 
-     Running``configure` might take a while.  While running, it prints
+     Running `configure` might take a while. While running, it prints
      some messages telling which features it is checking for.
 
   2. Type `make` to compile the package.
@@ -522,14 +518,17 @@ Some influential environment variables:
 Use these variables to override the choices made by `configure` or to help
 it to find libraries and programs with nonstandard names/locations.
 
-## CentOS 7 / RHEL 7 build environment
+## Legacy CentOS 7 / RHEL 7 build notes (obsolete)
 
-    NAMS Defebder requires c++-11 suitable C++ compiler (CentOS 7/RHEL 7 provides
-gcc-c++-4.8.5) and boost-1.69 and above (for CentOS 7/RHEL 7 you can get it
- from EPEL repository, see instructions below).
+> These instructions describe an older C++11/Boost 1.69 version and do not apply to the current source, which requires C++23 and Boost 1.83 or newer. For current Fedora 44 setup and commands, see the build section in `README.md`.
 
-To get proper build environment you should have EPEL repository been activated.
-You can do it by using of the instrction below:
+    NAMS Defender's historical CentOS 7 / RHEL 7 build used a C++11 compiler
+    (GCC 4.8.5) and Boost 1.69 from EPEL. Those dependencies cannot build the
+    current C++23 source.
+
+The remaining commands and RPM paths in this section are retained as historical references only. Do not use them to install or build the current source; use the Fedora 44 instructions in `README.md` instead.
+
+The historical build required the EPEL repository to be enabled as follows:
 
 sudo yum install epel-release.noarch
 
@@ -633,7 +632,7 @@ If you would like to get RPM packages please follow the instructions below:
 
     `${HOME}/rpmbuild/RPMS/x86_64/namsdefender-debuginfo-1.0.0-1.el7.x86_64.rpm`
 
-  * source code RPM package, can be used to rebuild NAMS Defebder from source
+  * source code RPM package, can be used to rebuild NAMS Defender from source
     code:
 
     `${HOME}/rpmbuild/SRPMS/namsdefender-1.0.0-1.el7.src.rpm`
