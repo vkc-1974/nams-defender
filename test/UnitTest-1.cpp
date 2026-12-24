@@ -161,7 +161,7 @@ doTest(Queue& q) {
                 break;
             }
 
-            if (attempts-- == 0 && sleepAttepts--) {
+            if (--attempts == 0 && --sleepAttepts) {
                 BOOST_TEST_MESSAGE("WARN: "
                                    << "Unable to push new item at ["
                                    << idx
@@ -268,6 +268,14 @@ public:
         return this->segmentData_->capacity_;
     }
 
+    std::uint64_t droppedMessages() const noexcept {
+        return this->segmentData_->getDroppedMessages();
+    }
+
+    bool segmentError() const noexcept {
+        return this->segmentData_->hasSegmentError();
+    }
+
     void cleanUp() {
         this->cleanUpShMemSegment();
     }
@@ -278,6 +286,7 @@ public:
 
     using Base::reserveMessage;
     using Base::pushMessage;
+    using Base::returnReservedMessage;
 };
 
 template <std::size_t MessageLength>
@@ -297,8 +306,13 @@ public:
         return this->segmentData_->capacity_;
     }
 
+    bool forcePushFreeIndex(const std::size_t idx) {
+        return this->segmentData_->freeBufferIndexCollector_.push(idx);
+    }
+
     using Base::getMessage;
     using Base::releaseMessage;
+    using Base::releaseMessageChecked;
 };
 
 template <class MessageBody>
@@ -324,6 +338,26 @@ public:
         this->keepFlushProcessRunning(true);
         this->cleanUpShMemSegment();
     }
+
+    // Deterministic failure injection: after the configured number of
+    // checkAttemptState() calls the probe reports that no more attempts are
+    // allowed, forcing reserve/publish failure paths.
+    void setFailAfterCalls(const std::size_t calls) noexcept {
+        failAfterCalls_ = calls;
+        checkAttemptCalls_ = 0;
+    }
+
+    bool checkAttemptState(const std::size_t iterationCount) override {
+        ++checkAttemptCalls_;
+        if (failAfterCalls_ != 0 && checkAttemptCalls_ > failAfterCalls_) {
+            return false;
+        }
+        return Base::checkAttemptState(iterationCount);
+    }
+
+private:
+    std::size_t failAfterCalls_ = 0;
+    std::size_t checkAttemptCalls_ = 0;
 };
 
 }  // namespace
@@ -622,6 +656,168 @@ BOOST_AUTO_TEST_CASE(test_case_7_signal_overloads_multithreaded) {
 
     ConsumerProbe<128>::MessageBody_t* extra = nullptr;
     BOOST_CHECK(!consumer.getMessage(extra, false));
+}
+
+BOOST_AUTO_TEST_CASE(test_case_8_publish_failure_returns_slot) {
+    const std::string name = std::format("SH-MEM-UnitTest-1-publish-fail-{}", getpid());
+    const ShMemNameGuard guard(name);
+
+    LogTraits logTraits("unit-test-1", LogPriority::Debug, LogOptions{});
+    ForkedLogTraits forkedLogTraits("localhost", name);
+    forkedLogTraits.messageQueueSize_ = 4;
+
+    LoggerProbe<128> logger(logTraits, forkedLogTraits);
+    ConsumerProbe<128> consumer(LogOptions{}, name);
+    BOOST_REQUIRE(consumer.isValid());
+    BOOST_CHECK_EQUAL(logger.droppedMessages(), 0u);
+    BOOST_CHECK(!logger.segmentError());
+
+    // Initial check (call 1) and reserve attempt (call 2) pass; the publish
+    // attempt (call 3) is rejected by the probe.
+    logger.setFailAfterCalls(2);
+    logger.info("publish failure");
+    BOOST_CHECK_EQUAL(logger.droppedMessages(), 1u);
+    BOOST_CHECK(!logger.segmentError());
+    BOOST_CHECK(!logger.silent());
+
+    ConsumerProbe<128>::MessageBody_t* received = nullptr;
+    BOOST_CHECK(!consumer.getMessage(received, false));
+
+    // The reserved slot has been returned and can be reused for full capacity.
+    logger.setFailAfterCalls(0);
+    for (std::size_t i = 0; i < 4; ++i) {
+        logger.info("after return [%zu]", i);
+    }
+    BOOST_CHECK_EQUAL(logger.droppedMessages(), 1u);
+    BOOST_CHECK(!logger.segmentError());
+
+    std::set<std::string> seen;
+    for (std::size_t i = 0; i < 4; ++i) {
+        ConsumerProbe<128>::MessageBody_t* msg = nullptr;
+        BOOST_REQUIRE(consumer.getMessage(msg, false));
+        BOOST_REQUIRE(msg != nullptr);
+        BOOST_CHECK(seen.insert(msg->message_.data()).second);
+        BOOST_REQUIRE(consumer.releaseMessage(*msg, false));
+    }
+    BOOST_CHECK_EQUAL(seen.size(), 4u);
+    BOOST_CHECK(seen.count("publish failure") == 0u);
+    ConsumerProbe<128>::MessageBody_t* extra = nullptr;
+    BOOST_CHECK(!consumer.getMessage(extra, false));
+}
+
+BOOST_AUTO_TEST_CASE(test_case_9_consumer_release_failure_marks_segment_error) {
+    const std::string name = std::format("SH-MEM-UnitTest-1-release-fail-{}", getpid());
+    const ShMemNameGuard guard(name);
+
+    LogTraits logTraits("unit-test-1", LogPriority::Debug, LogOptions{});
+    ForkedLogTraits forkedLogTraits("localhost", name);
+    forkedLogTraits.messageQueueSize_ = 4;
+
+    LoggerProbe<128> logger(logTraits, forkedLogTraits);
+    ConsumerProbe<128> consumer(LogOptions{}, name);
+    BOOST_REQUIRE(consumer.isValid());
+
+    logger.info("ok message");
+    ConsumerProbe<128>::MessageBody_t* received = nullptr;
+    BOOST_REQUIRE(consumer.getMessage(received, false));
+    BOOST_REQUIRE(received != nullptr);
+    BOOST_CHECK(consumer.releaseMessageChecked(*received));
+    BOOST_CHECK_EQUAL(logger.droppedMessages(), 0u);
+    BOOST_CHECK(!logger.segmentError());
+
+    logger.info("held message");
+    received = nullptr;
+    BOOST_REQUIRE(consumer.getMessage(received, false));
+    BOOST_REQUIRE(received != nullptr);
+    const std::size_t heldIdx = received->msgIdx_;
+    for (std::size_t i = 0; i < 3; ++i) {
+        logger.info("filler [%zu]", i);
+    }
+
+    // Corrupt the free queue: fill it completely with duplicates of the
+    // consumer-held slot so release must fail.
+    for (std::size_t i = 0; i < 4; ++i) {
+        BOOST_REQUIRE(consumer.forcePushFreeIndex(heldIdx));
+    }
+    BOOST_CHECK(!consumer.releaseMessageChecked(*received));
+    BOOST_CHECK_EQUAL(logger.droppedMessages(), 1u);
+    BOOST_CHECK(logger.segmentError());
+
+    // Once the segment is marked broken, the logger degrades to silent mode.
+    logger.info("after segment error");
+    BOOST_CHECK(logger.silent());
+    BOOST_CHECK_EQUAL(logger.droppedMessages(), 1u);
+}
+
+BOOST_AUTO_TEST_CASE(test_case_10_reserve_failure_and_full_capacity_reuse) {
+    const std::string name = std::format("SH-MEM-UnitTest-1-reserve-fail-{}", getpid());
+    const ShMemNameGuard guard(name);
+
+    LogTraits logTraits("unit-test-1", LogPriority::Debug, LogOptions{});
+    ForkedLogTraits forkedLogTraits("localhost", name);
+    forkedLogTraits.messageQueueSize_ = 4;
+
+    LoggerProbe<128> logger(logTraits, forkedLogTraits);
+    ConsumerProbe<128> consumer(LogOptions{}, name);
+    BOOST_REQUIRE(consumer.isValid());
+
+    for (std::size_t i = 0; i < 4; ++i) {
+        logger.info("fill [%zu]", i);
+    }
+    BOOST_CHECK_EQUAL(logger.droppedMessages(), 0u);
+
+    // Initial check (call 1), two failed reserve attempts (calls 2 and 3),
+    // then the probe rejects further attempts (call 4).
+    logger.setFailAfterCalls(3);
+    logger.info("must drop");
+    BOOST_CHECK_EQUAL(logger.droppedMessages(), 1u);
+    BOOST_CHECK(!logger.segmentError());
+    BOOST_CHECK(!logger.silent());
+
+    logger.setFailAfterCalls(0);
+    std::set<std::string> seen;
+    for (std::size_t i = 0; i < 4; ++i) {
+        ConsumerProbe<128>::MessageBody_t* msg = nullptr;
+        BOOST_REQUIRE(consumer.getMessage(msg, false));
+        BOOST_REQUIRE(msg != nullptr);
+        BOOST_CHECK(seen.insert(msg->message_.data()).second);
+        BOOST_REQUIRE(consumer.releaseMessage(*msg, false));
+    }
+    BOOST_CHECK_EQUAL(seen.size(), 4u);
+    BOOST_CHECK(seen.count("must drop") == 0u);
+
+    // All slots are reusable after drain.
+    for (std::size_t i = 0; i < 4; ++i) {
+        logger.info("second [%zu]", i);
+    }
+    BOOST_CHECK_EQUAL(logger.droppedMessages(), 1u);
+    BOOST_CHECK(!logger.segmentError());
+    for (std::size_t i = 0; i < 4; ++i) {
+        ConsumerProbe<128>::MessageBody_t* msg = nullptr;
+        BOOST_REQUIRE(consumer.getMessage(msg, false));
+        BOOST_REQUIRE(msg != nullptr);
+        BOOST_REQUIRE(consumer.releaseMessage(*msg, false));
+    }
+}
+
+BOOST_AUTO_TEST_CASE(test_case_11_return_reserved_slot_failure_marks_error) {
+    const std::string name = std::format("SH-MEM-UnitTest-1-return-fail-{}", getpid());
+    const ShMemNameGuard guard(name);
+
+    ProducerProbe<128> producer(LogOptions{}, name, 4);
+    BOOST_REQUIRE(producer.isValid());
+    ConsumerProbe<128> consumer(LogOptions{}, name);
+    BOOST_REQUIRE(consumer.isValid());
+
+    ProducerProbe<128>::MessageBody_t* reserved = nullptr;
+    BOOST_REQUIRE(producer.reserveMessage(reserved, false));
+    BOOST_REQUIRE(reserved != nullptr);
+
+    // Free queue had 3 free slots; add a duplicate of the reserved slot to
+    // fill it completely, so returning the reserved slot must fail.
+    BOOST_REQUIRE(consumer.forcePushFreeIndex(reserved->msgIdx_));
+    BOOST_CHECK(!producer.returnReservedMessage(*reserved));
+    BOOST_CHECK(producer.segmentError());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -244,7 +244,23 @@ protected:
     //! @details Shared Memory Segment data structure presents a process/thread
     //!          shared segment used by Message Providers (publish log messages)
     //!          and Message Consumer (collects posted log messages and flushes
-    //!          them to a file/stream
+    //!          them to a file/stream).
+    //!
+    //!          Slot lifecycle contract: every message index is in exactly one
+    //!          state at a time:
+    //!          * in @ref freeBufferIndexCollector_ (free);
+    //!          * reserved by a producer thread (in-flight);
+    //!          * in @ref populatedBufferIndexCollector_ (published);
+    //!          * held by the consumer while flushing (in-flight).
+    //!          The sum of slots in all states equals @ref capacity_.
+    //!          If a producer fails to publish a reserved message it returns
+    //!          the slot to the free queue; if a slot cannot be returned or
+    //!          released, @ref segmentError_ is set and the logger degrades
+    //!          to silent mode until the application restarts.
+    //!          A producer crash between reserve and publish loses at most one
+    //!          slot per producer thread; a consumer crash between get and
+    //!          release loses at most one slot plus already extracted but not
+    //!          yet flushed messages. In-flight slots are not recovered.
     //!
     class SharedMemorySegment {
     public:
@@ -399,6 +415,41 @@ protected:
         }
 
         //!
+        //! @brief Record dropped messages count
+        //!
+        //! @param[in] count number of lost/dropped messages to add
+        //!
+        inline void addDroppedMessage(const std::uint64_t count = 1) noexcept {
+            droppedMessages_.fetch_add(count, std::memory_order_relaxed);
+        }
+
+        //!
+        //! @brief Get total number of dropped messages
+        //!
+        //! @return number of messages lost due to reserve/publish/release
+        //!         failures
+        //!
+        inline std::uint64_t getDroppedMessages() const noexcept {
+            return droppedMessages_.load(std::memory_order_relaxed);
+        }
+
+        //!
+        //! @brief Mark segment as broken (slot lifecycle invariant violated)
+        //!
+        inline void markSegmentError() noexcept {
+            segmentError_.store(true, std::memory_order_release);
+        }
+
+        //!
+        //! @brief Check if segment has been marked as broken
+        //!
+        //! @return `true` if slot lifecycle invariant has been violated
+        //!
+        inline bool hasSegmentError() const noexcept {
+            return segmentError_.load(std::memory_order_acquire);
+        }
+
+        //!
         //! Shared memory layout cookie
         //!
         std::uint64_t magic_ = SegmentMagic;
@@ -443,6 +494,17 @@ protected:
         mutable std::atomic<pid_t> consumerPId_ = -1;
 
         //!
+        //! Number of messages dropped due to reserve/publish/release failures
+        //!
+        mutable std::atomic<std::uint64_t> droppedMessages_ = 0;
+
+        //!
+        //! Flag set when slot lifecycle invariant is violated and the segment
+        //! can no longer be used safely
+        //!
+        mutable std::atomic<bool> segmentError_ = false;
+
+        //!
         //! Array of message buffers where published diagnostic messages
         //! are put into (allocated by using of @ref allocator_ allocator
         //!
@@ -465,6 +527,10 @@ protected:
 
         static_assert(std::atomic<pid_t>::is_always_lock_free,
                       "std::atomic<pid_t> must be always lock-free for interprocess use");
+        static_assert(std::atomic<std::uint64_t>::is_always_lock_free,
+                      "std::atomic<std::uint64_t> must be always lock-free for interprocess use");
+        static_assert(std::atomic<bool>::is_always_lock_free,
+                      "std::atomic<bool> must be always lock-free for interprocess use");
 
         //!
         //! Memory allocator to prepare @ref msgBuffers_
@@ -809,6 +875,27 @@ protected:
         }
         return false;
     }
+
+    //!
+    //! @brief Return a reserved message slot back to the free queue
+    //!
+    //! @details Called when a reserved message cannot be published (publish
+    //!          attempt failed or an exception interrupted message
+    //!          formatting). Keeps the slot lifecycle invariant. If the slot
+    //!          cannot be returned, the segment is marked as broken.
+    //!
+    //! @param[in] msg reserved message body instance
+    //! @return `true` if the slot has been returned successfully
+    //!
+    bool returnReservedMessage(const MessageBody_t& msg) {
+        assert(this->segmentData_ != nullptr);
+        assert(msg.msgIdx_ < this->segmentData_->capacity_);
+        if (this->segmentData_->freeBufferIndexCollector_.push(msg.msgIdx_)) {
+            return true;
+        }
+        this->segmentData_->markSegmentError();
+        return false;
+    }
 };
 
 //!
@@ -986,6 +1073,25 @@ public:
         }
         return false;
     }
+
+    //!
+    //! @brief Release a message and record failure if release has failed
+    //!
+    //! @details If the slot cannot be returned to the free queue, increments
+    //!          dropped messages counter and marks the segment as broken.
+    //!
+    //! @param[in] msg message body instance to be released
+    //! @return `true` if the slot has been released successfully
+    //!
+    bool releaseMessageChecked(const MessageBody_t& msg) {
+        assert(this->segmentData_ != nullptr);
+        if (this->releaseMessage(msg, false)) {
+            return true;
+        }
+        this->segmentData_->addDroppedMessage();
+        this->segmentData_->markSegmentError();
+        return false;
+    }
 };
 
 //!
@@ -1125,9 +1231,19 @@ protected:
         MessageBody_t* pMsg = nullptr;
         std::size_t msgCount = 0;
 
-        while (this->getMessage(pMsg)) {
-            flushMessage(producer, *pMsg);
-            this->releaseMessage(*pMsg);
+        while (!this->segmentData_->hasSegmentError() && this->getMessage(pMsg)) {
+            try {
+                flushMessage(producer, *pMsg);
+            } catch (...) {
+                this->segmentData_->addDroppedMessage();
+                this->segmentData_->markSegmentError();
+                throw;
+            }
+            if (!this->releaseMessageChecked(*pMsg)) {
+                hasStopped_ = true;
+                clearHandlers();
+                return;
+            }
             msgCount++;
         }
 
@@ -1404,6 +1520,29 @@ public:
     //!
     inline bool silent() {
         return silentMode_.load(std::memory_order_consume);
+    }
+
+    //!
+    //! @brief Get total number of messages dropped due to publish/release
+    //!        failures (shared between producer, fork children and consumer)
+    //!
+    //! @return number of dropped messages
+    //!
+    inline std::uint64_t droppedMessages() const noexcept {
+        return this->segmentData_ != nullptr ? this->segmentData_->getDroppedMessages() : 0;
+    }
+
+    //!
+    //! @brief Check if shared memory segment has been marked as broken
+    //!
+    //! @details A broken segment means the slot lifecycle invariant has been
+    //!          violated; the logger degrades to silent mode and requires
+    //!          application restart.
+    //!
+    //! @return `true` if segment is marked as broken
+    //!
+    inline bool segmentError() const noexcept {
+        return this->segmentData_ != nullptr && this->segmentData_->hasSegmentError();
     }
 
     //!
@@ -2217,7 +2356,11 @@ protected:
     //!
     //! @return `true` if calling routine can go on doing
     //!
-    bool checkAttemptState(const std::size_t iterationCount) {
+    virtual bool checkAttemptState(const std::size_t iterationCount) {
+        if (this->segmentData_->hasSegmentError()) {
+            silentMode_.store(true, std::memory_order_release);
+            return false;
+        }
         if (iterationCount < maxAttemptNumber_) {
             return true;
         }
@@ -2277,6 +2420,16 @@ protected:
     }
 
     //!
+    //! @brief Count a discarded reserved message and return its slot
+    //!
+    //! @param[in] msg reserved message body instance
+    //!
+    void abandonReservedMessage(MessageBody_t* msg) noexcept {
+        this->segmentData_->addDroppedMessage();
+        this->returnReservedMessage(*msg);
+    }
+
+    //!
     //! @brief Prepare a log message and put it into MPMC queue
     //!
     //! @param[in] tid source thread TID (thread ID)
@@ -2303,12 +2456,28 @@ protected:
         if (this->checkAttemptState(maxAttemptNumber_) == false) {
             return;
         }
-        if (this->reserveMessage(pMsg, func)) {
+        if (!this->reserveMessage(pMsg, func)) {
+            this->segmentData_->addDroppedMessage();
+            return;
+        }
+        //
+        // If the message is not published (publish attempt failed or an
+        // exception interrupted formatting) the reserved slot is returned
+        // back to the free queue so the slot lifecycle invariant is preserved
+        // and the message is counted as dropped.
+        bool published = false;
+        try {
             clock_gettime(CLOCK_REALTIME, &pMsg->timestamp_);
             pMsg->logPriority_ = logPriority;
             pMsg->tid_ = tid;
             vsnprintf(pMsg->message_.data(), pMsg->message_.size(), format, va);
-            this->pushMessage(*pMsg, func);
+            published = this->pushMessage(*pMsg, func);
+        } catch (...) {
+            abandonReservedMessage(pMsg);
+            throw;
+        }
+        if (!published) {
+            abandonReservedMessage(pMsg);
         }
     }
 
