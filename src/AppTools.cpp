@@ -19,10 +19,9 @@ using DefenderApplicationSPtr_t = std::shared_ptr<DefenderApplication>;
 void stopSignalHandler(DefenderApplicationSPtr_t pApp,
                        const boost::system::error_code& error,
                        int signalNumber) {
-    GL_S_FORKED_LOG_WARNT(getTid(),
-                          signalNumber,
-                          "Signal [%d] has been just caught, NAMS Defender service is stopped running",
-                          signalNumber);
+    GL_FORKED_LOG_WARNT(getTid(),
+                        "Signal [%d] has been just caught, NAMS Defender service is stopped running",
+                        signalNumber);
     if (pApp) {
         pApp->stop();
     }

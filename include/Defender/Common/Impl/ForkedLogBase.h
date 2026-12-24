@@ -1604,22 +1604,6 @@ public:
     }
 
     //!
-    //! @brief Publish EMERG diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void emerg(const int signal,
-                      const char* format,
-                      ...) __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logva(signal, Defender::Common::LogPriority::Emerg, format, args);
-        va_end(args);
-    }
-
-    //!
     //! @brief Publish EMERG diagnostic message
     //!
     //! @param[in] tid thread ID
@@ -1636,24 +1620,6 @@ public:
     }
 
     //!
-    //! @brief Publish EMERG diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void emergt(const Defender::Common::tid_t tid,
-                       const int signal,
-                       const char* format,
-                       ...) __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logvat(tid, signal, Defender::Common::LogPriority::Emerg, format, args);
-        va_end(args);
-    }
-
-    //!
     //! @brief Publish FATAL diagnostic message
     //!
     //! @param[in] format message representation format
@@ -1664,22 +1630,6 @@ public:
         va_list args;
         va_start(args, format);
         logva(Defender::Common::LogPriority::Fatal, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish FATAL diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void fatal(const int signal,
-                      const char* format,
-                      ...) __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logva(signal, Defender::Common::LogPriority::Fatal, format, args);
         va_end(args);
     }
 
@@ -1700,24 +1650,6 @@ public:
     }
 
     //!
-    //! @brief Publish FATAL diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void fatalt(const Defender::Common::tid_t tid,
-                       const int signal,
-                       const char* format,
-                       ...) __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logvat(tid, signal, Defender::Common::LogPriority::Fatal, format, args);
-        va_end(args);
-    }
-
-    //!
     //! @brief Publish ALERT diagnostic message
     //!
     //! @param[in] format message representation format
@@ -1728,22 +1660,6 @@ public:
         va_list args;
         va_start(args, format);
         logva(LogPriority::Alert, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish ALERT diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void alert(const int signal,
-                      const char* format,
-                      ...) __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logva(signal, Defender::Common::LogPriority::Alert, format, args);
         va_end(args);
     }
 
@@ -1764,24 +1680,6 @@ public:
     }
 
     //!
-    //! @brief Publish ALERT diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void alertt(const Defender::Common::tid_t tid,
-                       const int signal,
-                       const char* format,
-                       ...) __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logvat(tid, signal, Defender::Common::LogPriority::Alert, format, args);
-        va_end(args);
-    }
-
-    //!
     //! @brief Publish CRIT diagnostic message
     //!
     //! @param[in] format message representation format
@@ -1792,22 +1690,6 @@ public:
         va_list args;
         va_start(args, format);
         logva(Defender::Common::LogPriority::Crit, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish CRIT diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void crit(const int signal,
-                     const char* format,
-                     ...) __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logva(signal, Defender::Common::LogPriority::Crit, format, args);
         va_end(args);
     }
 
@@ -1828,24 +1710,6 @@ public:
     }
 
     //!
-    //! @brief Publish CRIT diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void critt(const Defender::Common::tid_t tid,
-                      const int signal,
-                      const char* format,
-                      ...) __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logvat(tid, signal, Defender::Common::LogPriority::Crit, format, args);
-        va_end(args);
-    }
-
-    //!
     //! @brief Publish ERROR diagnostic message
     //!
     //! @param[in] format message representation format
@@ -1856,22 +1720,6 @@ public:
         va_list args;
         va_start(args, format);
         logva(Defender::Common::LogPriority::Error, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish ERROR diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void error(const int signal,
-                      const char* format,
-                      ...) __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logva(signal, Defender::Common::LogPriority::Error, format, args);
         va_end(args);
     }
 
@@ -1892,24 +1740,6 @@ public:
     }
 
     //!
-    //! @brief Publish ERROR diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void errort(const Defender::Common::tid_t tid,
-                       const int signal,
-                       const char* format,
-                       ...) __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logvat(tid, signal, Defender::Common::LogPriority::Error, format, args);
-        va_end(args);
-    }
-
-    //!
     //! @brief Publish WARN diagnostic message
     //!
     //! @param[in] format message representation format
@@ -1920,22 +1750,6 @@ public:
         va_list args;
         va_start(args, format);
         logva(Defender::Common::LogPriority::Warn, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish WARN diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void warn(const int signal,
-                     const char* format,
-                     ...) __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logva(signal, Defender::Common::LogPriority::Warn, format, args);
         va_end(args);
     }
 
@@ -1956,24 +1770,6 @@ public:
     }
 
     //!
-    //! @brief Publish WARN diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void warnt(const Defender::Common::tid_t tid,
-                      const int signal,
-                      const char* format,
-                      ...) __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logvat(tid, signal, Defender::Common::LogPriority::Warn, format, args);
-        va_end(args);
-    }
-
-    //!
     //! @brief Publish NOTICE diagnostic message
     //!
     //! @param[in] format message representation format
@@ -1984,22 +1780,6 @@ public:
         va_list args;
         va_start(args, format);
         logva(Defender::Common::LogPriority::Notice, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish NOTICE diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void notice(const int signal,
-                       const char* format,
-                       ...) __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logva(signal, Defender::Common::LogPriority::Notice, format, args);
         va_end(args);
     }
 
@@ -2020,24 +1800,6 @@ public:
     }
 
     //!
-    //! @brief Publish NOTICE diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void noticet(const Defender::Common::tid_t tid,
-                        const int signal,
-                        const char* format,
-                        ...) __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logvat(tid, signal, Defender::Common::LogPriority::Notice, format, args);
-        va_end(args);
-    }
-
-    //!
     //! @brief Publish INFO diagnostic message
     //!
     //! @param[in] format message representation format
@@ -2048,22 +1810,6 @@ public:
         va_list args;
         va_start(args, format);
         logva(Defender::Common::LogPriority::Info, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish INFO diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void info(const int signal,
-                     const char* format,
-                     ...) __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logva(signal, Defender::Common::LogPriority::Info, format, args);
         va_end(args);
     }
 
@@ -2084,24 +1830,6 @@ public:
     }
 
     //!
-    //! @brief Publish INFO diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void infot(const Defender::Common::tid_t tid,
-                      const int signal,
-                      const char* format,
-                      ...) __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logvat(tid, signal, Defender::Common::LogPriority::Info, format, args);
-        va_end(args);
-    }
-
-    //!
     //! @brief Publish DEBUG diagnostic message
     //!
     //! @param[in] format message representation format
@@ -2112,22 +1840,6 @@ public:
         va_list args;
         va_start(args, format);
         logva(Defender::Common::LogPriority::Debug, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish DEBUG diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void debug(const int signal,
-                      const char* format,
-                      ...) __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logva(signal, Defender::Common::LogPriority::Debug, format, args);
         va_end(args);
     }
 
@@ -2144,24 +1856,6 @@ public:
         va_list args;
         va_start(args, format);
         logvat(tid, Defender::Common::LogPriority::Debug, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish DEBUG diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    inline void debugt(const Defender::Common::tid_t tid,
-                       const int signal,
-                       const char* format,
-                       ...) __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logvat(tid, signal, Defender::Common::LogPriority::Debug, format, args);
         va_end(args);
     }
 
@@ -2482,32 +2176,6 @@ protected:
     }
 
     //!
-    //! @brief Signal-oriented overload of `logvat`
-    //!
-    //! @details The `signal` parameter is kept for API compatibility with
-    //!          signal-oriented loggers/macros; the message is published
-    //!          through the ordinary logging path.
-    //!
-    //! @warning This method is **not** async-signal-safe and must not be
-    //!          called from a POSIX signal handler until a dedicated
-    //!          signal-safe API is designed.
-    //!
-    //! @param[in] tid source thread TID (thread ID)
-    //! @param[in] signal delivered signal number (unused)
-    //! @param[in] logPriority message log priority
-    //! @param[in] format message format
-    //! @param[in] va list of arguments used to compose diagnostic message
-    //!
-    void logvat(const Defender::Common::tid_t tid,
-                const int signal,
-                const Defender::Common::LogPriority logPriority,
-                const char* format,
-                va_list va) {
-        (void)signal;
-        logvat(tid, logPriority, format, va);
-    }
-
-    //!
     //! @brief Prepare a log message and put it into MPMC queue
     //!
     //! @param[in] logPriority message log priority
@@ -2518,30 +2186,6 @@ protected:
                const char* format,
                va_list va) {
         logvat(TIDUnknown, logPriority, format, va);
-    }
-
-    //!
-    //! @brief Signal-oriented overload of `logva`
-    //!
-    //! @details The `signal` parameter is kept for API compatibility with
-    //!          signal-oriented loggers/macros; the message is published
-    //!          through the ordinary logging path.
-    //!
-    //! @warning This method is **not** async-signal-safe and must not be
-    //!          called from a POSIX signal handler until a dedicated
-    //!          signal-safe API is designed.
-    //!
-    //! @param[in] signal delivered signal number (unused)
-    //! @param[in] logPriority message log priority
-    //! @param[in] format message format
-    //! @param[in] va list of arguments used to compose diagnostic message
-    //!
-    void logva(const int signal,
-               const Defender::Common::LogPriority logPriority,
-               const char* format,
-               va_list va) {
-        (void)signal;
-        logva(logPriority, format, va);
     }
 
     //!

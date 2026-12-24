@@ -61,27 +61,27 @@ void produceMsgs(const size_t iterations) {
         GL_FORKED_LOG_FATALT(tid, "fatal message [%d][%8.8lu]", tid, i);
         GL_FORKED_LOG_EMERGT(tid, "emerg message [%d][%8.8lu]", tid, i);
 
-        GL_S_FORKED_LOG_EMERG(SIGTERM, "emerg message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_DEBUG(SIGTERM, "debug message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_INFO(SIGTERM, "info message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_NOTICE(SIGTERM, "notice message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_WARN(SIGTERM, "warn message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_ERROR(SIGTERM, "error message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_CRIT(SIGTERM, "crit message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_ALERT(SIGTERM, "alert message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_FATAL(SIGTERM, "fatal message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_EMERG(SIGTERM, "emerg message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_EMERG( "emerg message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_DEBUG( "debug message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_INFO( "info message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_NOTICE( "notice message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_WARN( "warn message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_ERROR( "error message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_CRIT( "crit message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_ALERT( "alert message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_FATAL( "fatal message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_EMERG( "emerg message [%d][%8.8lu]", tid, i);
 
-        GL_S_FORKED_LOG_EMERGT(tid, SIGTERM, "emerg message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_DEBUGT(tid, SIGTERM, "debug message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_INFOT(tid, SIGTERM, "info message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_NOTICET(tid, SIGTERM, "notice message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_WARNT(tid, SIGTERM, "warn message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_ERRORT(tid, SIGTERM, "error message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_CRITT(tid, SIGTERM, "crit message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_ALERTT(tid, SIGTERM, "alert message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_FATALT(tid, SIGTERM, "fatal message [%d][%8.8lu]", tid, i);
-        GL_S_FORKED_LOG_EMERGT(tid, SIGTERM, "emerg message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_EMERGT(tid, "emerg message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_DEBUGT(tid, "debug message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_INFOT(tid, "info message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_NOTICET(tid, "notice message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_WARNT(tid, "warn message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_ERRORT(tid, "error message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_CRITT(tid, "crit message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_ALERTT(tid, "alert message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_FATALT(tid, "fatal message [%d][%8.8lu]", tid, i);
+        GL_FORKED_LOG_EMERGT(tid, "emerg message [%d][%8.8lu]", tid, i);
 
         std::this_thread::sleep_for(std::chrono::microseconds(100));
     }

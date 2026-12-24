@@ -461,267 +461,6 @@ public:
         va_end(args);
     }
 
-    //!
-    //! @brief Publish EMERG diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void emerg(const int signal, const char *format, ...) override __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logva(signal, LogPriority::Emerg, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish FATAL diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void fatal(const int signal, const char *format, ...) override __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logva(signal, LogPriority::Fatal, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish ALERT diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void alert(const int signal, const char *format, ...) override __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logva(signal, LogPriority::Alert, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish CRIT diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void crit(const int signal, const char *format, ...) override __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logva(signal, LogPriority::Crit, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish ERROR diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void error(const int signal, const char *format, ...) override __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logva(signal, LogPriority::Error, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish WARN diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void warn(const int signal, const char *format, ...) override __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logva(signal, LogPriority::Warn, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish NOTICE diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void notice(const int signal, const char *format, ...) override __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logva(signal, LogPriority::Notice, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish INFO diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void info(const int signal, const char *format, ...) override __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logva(signal, LogPriority::Info, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish DEBUG diagnostic message in a signal handler
-    //!
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void debug(const int signal, const char *format, ...) override __attribute__((format(printf, 3, 4))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logva(signal, LogPriority::Debug, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish EMERG diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void emergt(const Defender::Common::tid_t tid, const int signal, const char *format, ...) override __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logvat(tid, signal, LogPriority::Emerg, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish FATAL diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void fatalt(const Defender::Common::tid_t tid, const int signal, const char *format, ...) override __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logvat(tid, signal, LogPriority::Fatal, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish ALERT diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void alertt(const Defender::Common::tid_t tid, const int signal, const char *format, ...) override __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logvat(tid, signal, LogPriority::Alert, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish CRIT diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void critt(const Defender::Common::tid_t tid, const int signal, const char *format, ...) override __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logvat(tid, signal, LogPriority::Crit, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish ERROR diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void errort(const Defender::Common::tid_t tid, const int signal, const char *format, ...) override __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logvat(tid, signal, LogPriority::Error, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish WARN diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void warnt(const Defender::Common::tid_t tid, const int signal, const char *format, ...) override __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logvat(tid, signal, LogPriority::Warn, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish NOTICE diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void noticet(const Defender::Common::tid_t tid, const int signal, const char *format, ...) override __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logvat(tid, signal, LogPriority::Notice, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish INFO diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void infot(const Defender::Common::tid_t tid, const int signal, const char *format, ...) override __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logvat(tid, signal, LogPriority::Info, format, args);
-        va_end(args);
-    }
-
-    //!
-    //! @brief Publish DEBUG diagnostic message in a signal handler
-    //!
-    //! @param[in] tid thread ID
-    //! @param[in] signal delivered signal number
-    //! @param[in] format message representation format
-    //! @param[in] ... variable argument lists
-    //!
-    virtual void debugt(const Defender::Common::tid_t tid, const int signal, const char *format, ...) override __attribute__((format(printf, 4, 5))) {
-        va_list args;
-        va_start(args, format);
-        logger_->logvat(tid, signal, LogPriority::Debug, format, args);
-        va_end(args);
-    }
-
 private:
     //!
     //! Logger specialization
@@ -772,24 +511,6 @@ createForkedLoggerWrapper(const std::shared_ptr<Logger> &logger) {
 #undef FORKED_LOG_NOTICET
 #undef FORKED_LOG_INFOT
 #undef FORKED_LOG_DEBUGT
-#undef S_FORKED_LOG_EMERG
-#undef S_FORKED_LOG_FATAL
-#undef S_FORKED_LOG_ALERT
-#undef S_FORKED_LOG_CRIT
-#undef S_FORKED_LOG_ERROR
-#undef S_FORKED_LOG_WARN
-#undef S_FORKED_LOG_NOTICE
-#undef S_FORKED_LOG_INFO
-#undef S_FORKED_LOG_DEBUG
-#undef S_FORKED_LOG_EMERGT
-#undef S_FORKED_LOG_FATALT
-#undef S_FORKED_LOG_ALERTT
-#undef S_FORKED_LOG_CRITT
-#undef S_FORKED_LOG_ERRORT
-#undef S_FORKED_LOG_WARNT
-#undef S_FORKED_LOG_NOTICET
-#undef S_FORKED_LOG_INFOT
-#undef S_FORKED_LOG_DEBUGT
 #undef GL_FORKED_LOG_THROW
 #undef GL_FORKED_LOG_RETHROW
 #undef GL_FORKED_START_DAEMONIZE_PARENT
@@ -815,24 +536,6 @@ createForkedLoggerWrapper(const std::shared_ptr<Logger> &logger) {
 #undef GL_FORKED_LOG_NOTICET
 #undef GL_FORKED_LOG_INFOT
 #undef GL_FORKED_LOG_DEBUGT
-#undef GL_S_FORKED_LOG_EMERG
-#undef GL_S_FORKED_LOG_FATAL
-#undef GL_S_FORKED_LOG_ALERT
-#undef GL_S_FORKED_LOG_CRIT
-#undef GL_S_FORKED_LOG_ERROR
-#undef GL_S_FORKED_LOG_WARN
-#undef GL_S_FORKED_LOG_NOTICE
-#undef GL_S_FORKED_LOG_INFO
-#undef GL_S_FORKED_LOG_DEBUG
-#undef GL_S_FORKED_LOG_EMERGT
-#undef GL_S_FORKED_LOG_FATALT
-#undef GL_S_FORKED_LOG_ALERTT
-#undef GL_S_FORKED_LOG_CRITT
-#undef GL_S_FORKED_LOG_ERRORT
-#undef GL_S_FORKED_LOG_WARNT
-#undef GL_S_FORKED_LOG_NOTICET
-#undef GL_S_FORKED_LOG_INFOT
-#undef GL_S_FORKED_LOG_DEBUGT
 
 #ifdef FORKED_NO_LOG_DEBUG
 #define SUPPRESS_EXTRA_DEBUG
@@ -933,89 +636,8 @@ createForkedLoggerWrapper(const std::shared_ptr<Logger> &logger) {
         (logger).infot((tid), (format), __VA_ARGS__); \
     }
 
-#define S_FORKED_LOG_EMERG(logger, signal, format, ...)  \
-    if ((logger).isEmergEnabled()) {                     \
-        (logger).emerg((signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_FATAL(logger, signal, format, ...)  \
-    if ((logger).isFatalEnabled()) {                     \
-        (logger).fatal((signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_ALERT(logger, signal, format, ...)  \
-    if ((logger).isAlertEnabled()) {                     \
-        (logger).alert((signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_CRIT(logger, signal, format, ...)  \
-    if ((logger).isCritEnabled()) {                     \
-        (logger).crit((signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_ERROR(logger, signal, format, ...)  \
-    if ((logger).isErrorEnabled()) {                     \
-        (logger).error((signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_WARN(logger, signal, format, ...)  \
-    if ((logger).isWarnEnabled()) {                     \
-        (logger).warn((signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_NOTICE(logger, signal, format, ...)  \
-    if ((logger).isNoticeEnabled()) {                     \
-        (logger).notice((signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_INFO(logger, signal, format, ...)  \
-    if ((logger).isInfoEnabled()) {                     \
-        (logger).info((signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_EMERGT(logger, tid, signal, format, ...)    \
-    if ((logger).isEmergEnabled()) {                             \
-        (logger).emergt((tid), (signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_FATALT(logger, tid, signal, format, ...)    \
-    if ((logger).isFatalEnabled()) {                             \
-        (logger).fatalt((tid), (signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_ALERTT(logger, tid, signal, format, ...)    \
-    if ((logger).isAlertEnabled()) {                             \
-        (logger).alertt((tid), (signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_CRITT(logger, tid, signal, format, ...)    \
-    if ((logger).isCritEnabled()) {                             \
-        (logger).critt((tid), (signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_ERRORT(logger, tid, signal, format, ...)    \
-    if ((logger).isErrorEnabled()) {                             \
-        (logger).errort((tid), (signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_WARNT(logger, tid, signal, format, ...)    \
-    if ((logger).isWarnEnabled()) {                             \
-        (logger).warnt((tid), (signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_NOTICET(logger, tid, signal, format, ...)    \
-    if ((logger).isNoticeEnabled()) {                             \
-        (logger).noticet((tid), (signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_INFOT(logger, tid, signal, format, ...)    \
-    if ((logger).isInfoEnabled()) {                             \
-        (logger).infot((tid), (signal), (format), __VA_ARGS__); \
-    }
-
 #ifdef FORKED_NO_LOG_DEBUG
 #define FORKED_LOG_DEBUG(logger, format, ...) /**/
-#define S_FORKED_LOG_DEBUG(signal, logger, format, ...) /**/
 #else
 
 #define FORKED_LOG_DEBUG(logger, format, ...)  \
@@ -1028,15 +650,6 @@ createForkedLoggerWrapper(const std::shared_ptr<Logger> &logger) {
         (logger).debugt((tid), (format), __VA_ARGS__); \
     }
 
-#define S_FORKED_LOG_DEBUG(logger, signal, format, ...)  \
-    if ((logger).isDebugEnabled()) {                     \
-        (logger).debug((signal), (format), __VA_ARGS__); \
-    }
-
-#define S_FORKED_LOG_DEBUGT(logger, tid, signal, format, ...)    \
-    if ((logger).isInfoEnabled()) {                              \
-        (logger).debugt((tid), (signal), (format), __VA_ARGS__); \
-    }
 #endif  // !NO_LOG_DEBUG
 
 #define FORKED_LOG_THROW(logger, EXCEPTION)                                                   \
@@ -1090,32 +703,11 @@ createForkedLoggerWrapper(const std::shared_ptr<Logger> &logger) {
 #define GL_FORKED_LOG_NOTICET(tid, format, ...) FORKED_LOG_NOTICET((FORKED_LOGGER_ACCESS_CALL), (tid), (format), __VA_ARGS__)
 #define GL_FORKED_LOG_INFOT(tid, format, ...) FORKED_LOG_INFOT((FORKED_LOGGER_ACCESS_CALL), (tid), (format), __VA_ARGS__)
 
-#define GL_S_FORKED_LOG_EMERG(signal, format, ...) S_FORKED_LOG_EMERG((FORKED_LOGGER_ACCESS_CALL), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_FATAL(signal, format, ...) S_FORKED_LOG_FATAL((FORKED_LOGGER_ACCESS_CALL), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_ALERT(signal, format, ...) S_FORKED_LOG_ALERT((FORKED_LOGGER_ACCESS_CALL), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_CRIT(signal, format, ...) S_FORKED_LOG_CRIT((FORKED_LOGGER_ACCESS_CALL), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_ERROR(signal, format, ...) S_FORKED_LOG_ERROR((FORKED_LOGGER_ACCESS_CALL), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_WARN(signal, format, ...) S_FORKED_LOG_WARN((FORKED_LOGGER_ACCESS_CALL), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_NOTICE(signal, format, ...) S_FORKED_LOG_NOTICE((FORKED_LOGGER_ACCESS_CALL), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_INFO(signal, format, ...) S_FORKED_LOG_INFO((FORKED_LOGGER_ACCESS_CALL), (signal), (format), __VA_ARGS__)
-
-#define GL_S_FORKED_LOG_EMERGT(tid, signal, format, ...) S_FORKED_LOG_EMERGT((FORKED_LOGGER_ACCESS_CALL), (tid), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_FATALT(tid, signal, format, ...) S_FORKED_LOG_FATALT((FORKED_LOGGER_ACCESS_CALL), (tid), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_ALERTT(tid, signal, format, ...) S_FORKED_LOG_ALERTT((FORKED_LOGGER_ACCESS_CALL), (tid), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_CRITT(tid, signal, format, ...) S_FORKED_LOG_CRITT((FORKED_LOGGER_ACCESS_CALL), (tid), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_ERRORT(tid, signal, format, ...) S_FORKED_LOG_ERRORT((FORKED_LOGGER_ACCESS_CALL), (tid), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_WARNT(tid, signal, format, ...) S_FORKED_LOG_WARNT((FORKED_LOGGER_ACCESS_CALL), (tid), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_NOTICET(tid, signal, format, ...) S_FORKED_LOG_NOTICET((FORKED_LOGGER_ACCESS_CALL), (tid), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_INFOT(tid, signal, format, ...) S_FORKED_LOG_INFOT((FORKED_LOGGER_ACCESS_CALL), (tid), (signal), (format), __VA_ARGS__)
-
 #ifdef FORKED_NO_LOG_DEBUG
 #define GL_FORKED_LOG_DEBUG(format, ...) /**/
-#define GL_S_FORKED_LOG_DEBUG(signal, format, ...) /**/
 #else
 #define GL_FORKED_LOG_DEBUG(format, ...) FORKED_LOG_DEBUG((FORKED_LOGGER_ACCESS_CALL), (format), __VA_ARGS__)
 #define GL_FORKED_LOG_DEBUGT(tid, format, ...) FORKED_LOG_DEBUGT((FORKED_LOGGER_ACCESS_CALL), (tid), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_DEBUG(signal, format, ...) S_FORKED_LOG_DEBUG((FORKED_LOGGER_ACCESS_CALL), (signal), (format), __VA_ARGS__)
-#define GL_S_FORKED_LOG_DEBUGT(tid, signal, format, ...) S_FORKED_LOG_DEBUGT((FORKED_LOGGER_ACCESS_CALL), (tid), (signal), (format), __VA_ARGS__)
 #endif  // !FORKED_NO_LOG_DEBUG
 
 #else
@@ -1148,34 +740,12 @@ createForkedLoggerWrapper(const std::shared_ptr<Logger> &logger) {
 #define GL_FORKED_LOG_NOTICET(tid, format, ...) static_assert(false, "Unable to use GL_FORKED_LOG_NOTICET as FORKED_LOGGER_ACCESS_CALL macro is undefined")
 #define GL_FORKED_LOG_INFOT(tid, format, ...) static_assert(false, "Unable to use GL_FORKED_LOG_INFOT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
 
-#define GL_S_FORKED_LOG_EMERG(signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_EMERG as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_FATAL(signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_FATAL as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_ALERT(signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_ALERT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_CRIT(signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_CRIT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_ERROR(signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_ERROR as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_WARN(signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_WARN as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_NOTICE(signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_NOTICE as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_INFO(signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_INFO as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-
-#define GL_S_FORKED_LOG_EMERGT(tid, signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_EMERGT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_FATALT(tid, signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_FATALT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_ALERTT(tid, signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_ALERTT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_CRITT(tid, signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_CRITT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_ERRORT(tid, signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_ERRORT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_WARNT(tid, signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_WARNT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_NOTICET(tid, signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_NOTICET as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_INFOT(tid, signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_INFOT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-
 #ifdef FORKED_NO_LOG_DEBUG
 #define GL_FORKED_LOG_DEBUG(format, ...) /**/
 #define GL_FORKED_LOG_DEBUGT(tid, format, ...) /**/
-#define GL_S_FORKED_LOG_DEBUG(signal, format, ...) /**/
-#define GL_S_FORKED_LOG_DEBUGT(tid, signal, format, ...) /**/
 #else
 #define GL_FORKED_LOG_DEBUG(format, ...) static_assert(false, "Unable to use GL_FORKED_LOG_DEBUG as FORKED_LOGGER_ACCESS_CALL macro is undefined")
 #define GL_FORKED_LOG_DEBUGT(tid, format, ...) static_assert(false, "Unable to use GL_FORKED_LOG_DEBUGT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_DEBUG(signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_DEBUG as FORKED_LOGGER_ACCESS_CALL macro is undefined")
-#define GL_S_FORKED_LOG_DEBUGT(tid, signal, format, ...) static_assert(false, "Unable to use GL_S_FORKED_LOG_DEBUGT as FORKED_LOGGER_ACCESS_CALL macro is undefined")
 #endif  // ! FORKED_NO_LOG_DEBDEBUGUG
 
 #endif  // !FORKED_LOGGER_ACCESS_CALL
