@@ -2199,8 +2199,6 @@ protected:
           flushPeriod_(forkedLogTraits.flushPeriod_),
           stopSignal_(forkedLogTraits.stopSignal_),
           maxAttemptNumber_(forkedLogTraits.maxAttemptNumber_),
-          logInProgress_(false),
-          addedSignalHandlerLoggedMessage_(false),
           keepFlushProcessRunning_(false),
           silentMode_(false) {
         this->segmentData_->resetProducer(getpid());
@@ -2300,17 +2298,6 @@ protected:
         auto func = [this](const std::size_t count) {
             return this->checkAttemptState(count);
         };
-        auto completeLog = [this]() {
-            bool state = true;
-            logInProgress_.compare_exchange_strong(state,
-                                                   false,
-                                                   std::memory_order_release);
-        };
-        bool state = false;
-        logInProgress_.compare_exchange_strong(state,
-                                               true,
-                                               std::memory_order_release);
-        Defender::Common::CallAtReturn<> c(completeLog);
         //
         // Check if `consumer` process is available
         if (this->checkAttemptState(maxAttemptNumber_) == false) {
@@ -2323,28 +2310,21 @@ protected:
             vsnprintf(pMsg->message_.data(), pMsg->message_.size(), format, va);
             this->pushMessage(*pMsg, func);
         }
-        //
-        // Check if a message in signal handler has been logged
-        bool v = true;
-        if (addedSignalHandlerLoggedMessage_.compare_exchange_strong(v,
-                                                                     false,
-                                                                     std::memory_order_acquire)) {
-            if (this->reserveMessage(pMsg, func)) {
-                *pMsg = signalHandlerLoggedMessage_;
-                this->pushMessage(*pMsg, func);
-            }
-        }
     }
 
     //!
-    //! @brief Sinal handler speciic implementation of `logvat` method
-    //!        to prepare a log message and put it into MPMC queue
+    //! @brief Signal-oriented overload of `logvat`
     //!
-    //! @details **NOTE:** this method is intended to be invoked in signal
-    //!          handlers only!
+    //! @details The `signal` parameter is kept for API compatibility with
+    //!          signal-oriented loggers/macros; the message is published
+    //!          through the ordinary logging path.
+    //!
+    //! @warning This method is **not** async-signal-safe and must not be
+    //!          called from a POSIX signal handler until a dedicated
+    //!          signal-safe API is designed.
     //!
     //! @param[in] tid source thread TID (thread ID)
-    //! @param[in] signal delivered signal number
+    //! @param[in] signal delivered signal number (unused)
     //! @param[in] logPriority message log priority
     //! @param[in] format message format
     //! @param[in] va list of arguments used to compose diagnostic message
@@ -2354,20 +2334,7 @@ protected:
                 const Defender::Common::LogPriority logPriority,
                 const char* format,
                 va_list va) {
-        bool logInProgress = logInProgress_.load(std::memory_order_relaxed);
-        if (logInProgress) {
-            clock_gettime(CLOCK_REALTIME,
-                          &signalHandlerLoggedMessage_.timestamp_);
-            signalHandlerLoggedMessage_.logPriority_ = logPriority;
-            signalHandlerLoggedMessage_.tid_ = tid;
-            vsnprintf(signalHandlerLoggedMessage_.message_.data(),
-                      signalHandlerLoggedMessage_.message_.size(),
-                      format,
-                      va);
-            addedSignalHandlerLoggedMessage_.store(true,
-                                                   std::memory_order_release);
-            return;
-        }
+        (void)signal;
         logvat(tid, logPriority, format, va);
     }
 
@@ -2385,13 +2352,17 @@ protected:
     }
 
     //!
-    //! @brief Sinal handler speciic implementation of `logvat` method
-    //!        to prepare a log message and put it into MPMC queue
+    //! @brief Signal-oriented overload of `logva`
     //!
-    //! @details **NOTE:** this method is intended to be invoked in signal
-    //!          handlers only!
+    //! @details The `signal` parameter is kept for API compatibility with
+    //!          signal-oriented loggers/macros; the message is published
+    //!          through the ordinary logging path.
     //!
-    //! @param[in] signal delivered signal number
+    //! @warning This method is **not** async-signal-safe and must not be
+    //!          called from a POSIX signal handler until a dedicated
+    //!          signal-safe API is designed.
+    //!
+    //! @param[in] signal delivered signal number (unused)
     //! @param[in] logPriority message log priority
     //! @param[in] format message format
     //! @param[in] va list of arguments used to compose diagnostic message
@@ -2400,7 +2371,8 @@ protected:
                const Defender::Common::LogPriority logPriority,
                const char* format,
                va_list va) {
-        logvat(TIDUnknown, signal, logPriority, format, va);
+        (void)signal;
+        logva(logPriority, format, va);
     }
 
     //!
@@ -2579,24 +2551,6 @@ protected:
     //! Max number od attempts to push/pop a messages to/from MPMC queue
     //!
     std::size_t maxAttemptNumber_;
-
-    //!
-    //! Flag if a log operation is in progress now; uses to avoid reentering
-    //! in asynchronously invoked signal handlers
-    //!
-    std::atomic<bool> logInProgress_;
-
-    //!
-    //! Message buffer to keep a message logged in a signal handler if `logvat`
-    //! method has been interrupted due to a signal delivery
-    //!
-    MessageBody_t signalHandlerLoggedMessage_;
-
-    //!
-    //! Flag if `signalHandlerLoggedMessage_` has been populated in a signal
-    //! handler
-    //!
-    std::atomic<bool> addedSignalHandlerLoggedMessage_;
 
     //!
     //! Boolean flag says if flushing process should go on running even message

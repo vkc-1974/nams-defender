@@ -17,6 +17,7 @@
 #include <vector>
 #include <limits>
 #include <cstdio>
+#include <set>
 #include <stdexcept>
 #include <unistd.h>
 
@@ -306,6 +307,25 @@ void fillMessage(MessageBody& body, const std::size_t tid, const char* text) {
     std::snprintf(body.message_.data(), body.message_.size(), "%s", text);
 }
 
+template <std::size_t MessageLength>
+class LoggerProbe : public ForkedLogger<MessageLength> {
+public:
+    using Base = ForkedLogger<MessageLength>;
+
+    LoggerProbe(const LogTraits& logTraits, const ForkedLogTraits& forkedLogTraits)
+        : Base(logTraits, forkedLogTraits, Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t{}) {
+        // No real consumer process is spawned in these tests; mark the
+        // current process as a live consumer so checkAttemptState() accepts
+        // ordinary publishes.
+        this->segmentData_->resetConsumer(getpid());
+    }
+
+    ~LoggerProbe() override {
+        this->keepFlushProcessRunning(true);
+        this->cleanUpShMemSegment();
+    }
+};
+
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE(Defender_Common_UnitTest_1)
@@ -501,6 +521,107 @@ BOOST_AUTO_TEST_CASE(test_case_5_shared_segment_attach_and_lifetime) {
         BOOST_REQUIRE(producer.isValid());
         BOOST_CHECK_THROW((ConsumerProbe<64>(LogOptions{}, name)), std::runtime_error);
     }
+}
+
+BOOST_AUTO_TEST_CASE(test_case_6_signal_overloads_use_normal_path) {
+    const std::string name = std::format("SH-MEM-UnitTest-1-signal-{}", getpid());
+    const ShMemNameGuard guard(name);
+
+    LogTraits logTraits("unit-test-1", LogPriority::Debug, LogOptions{});
+    ForkedLogTraits forkedLogTraits("localhost", name);
+    forkedLogTraits.messageQueueSize_ = 64;
+
+    LoggerProbe<128> logger(logTraits, forkedLogTraits);
+    ConsumerProbe<128> consumer(LogOptions{}, name);
+    BOOST_REQUIRE(consumer.isValid());
+
+    auto expectNext = [&consumer](const LogPriority priority,
+                                  const tid_t tid,
+                                  const std::string& text) {
+        ConsumerProbe<128>::MessageBody_t* received = nullptr;
+        BOOST_REQUIRE(consumer.getMessage(received, false));
+        BOOST_REQUIRE(received != nullptr);
+        BOOST_CHECK_EQUAL(static_cast<std::size_t>(received->logPriority_),
+                          static_cast<std::size_t>(priority));
+        BOOST_CHECK_EQUAL(received->tid_, tid);
+        BOOST_CHECK_EQUAL(std::string(received->message_.data()), text);
+        BOOST_REQUIRE(consumer.releaseMessage(*received, false));
+    };
+
+    for (std::size_t i = 0; i < 16; ++i) {
+        const tid_t tid = static_cast<tid_t>(0x1000 + i);
+
+        logger.info("normal info [%zu]", i);
+        expectNext(LogPriority::Info, TIDUnknown, std::format("normal info [{}]", i));
+
+        logger.info(SIGTERM, "signal info [%zu]", i);
+        expectNext(LogPriority::Info, TIDUnknown, std::format("signal info [{}]", i));
+
+        logger.warn(SIGTERM, "signal warn [%zu]", i);
+        expectNext(LogPriority::Warn, TIDUnknown, std::format("signal warn [{}]", i));
+
+        logger.infot(tid, "normal infot [%zu]", i);
+        expectNext(LogPriority::Info, tid, std::format("normal infot [{}]", i));
+
+        logger.infot(tid, SIGTERM, "signal infot [%zu]", i);
+        expectNext(LogPriority::Info, tid, std::format("signal infot [{}]", i));
+
+        logger.emergt(tid, SIGTERM, "signal emergt [%zu]", i);
+        expectNext(LogPriority::Emerg, tid, std::format("signal emergt [{}]", i));
+    }
+
+    ConsumerProbe<128>::MessageBody_t* extra = nullptr;
+    BOOST_CHECK(!consumer.getMessage(extra, false));
+}
+
+BOOST_AUTO_TEST_CASE(test_case_7_signal_overloads_multithreaded) {
+    const std::string name = std::format("SH-MEM-UnitTest-1-signal-mt-{}", getpid());
+    const ShMemNameGuard guard(name);
+
+    LogTraits logTraits("unit-test-1", LogPriority::Debug, LogOptions{});
+    ForkedLogTraits forkedLogTraits("localhost", name);
+    forkedLogTraits.messageQueueSize_ = 1024;
+
+    LoggerProbe<128> logger(logTraits, forkedLogTraits);
+    ConsumerProbe<128> consumer(LogOptions{}, name);
+    BOOST_REQUIRE(consumer.isValid());
+
+    constexpr std::size_t ProducerCount = 4;
+    constexpr std::size_t PerProducer = 64;
+    const std::size_t expected = ProducerCount * PerProducer * 3;
+
+    std::vector<std::jthread> producers;
+    producers.reserve(ProducerCount);
+    for (std::size_t p = 0; p < ProducerCount; ++p) {
+        producers.emplace_back([&logger, p]() {
+            const tid_t tid = static_cast<tid_t>(0x2000 + p);
+            for (std::size_t i = 0; i < PerProducer; ++i) {
+                logger.infot(tid, "mt normal [%zu][%zu]", p, i);
+                logger.infot(tid, SIGTERM, "mt signal [%zu][%zu]", p, i);
+                logger.infot(tid, SIGUSR1, "mt signal usr1 [%zu][%zu]", p, i);
+            }
+        });
+    }
+    for (auto& th : producers) {
+        th.join();
+    }
+    producers.clear();
+
+    std::set<std::string> seen;
+    for (std::size_t n = 0; n < expected; ++n) {
+        ConsumerProbe<128>::MessageBody_t* received = nullptr;
+        BOOST_REQUIRE(consumer.getMessage(received, false));
+        BOOST_REQUIRE(received != nullptr);
+        BOOST_CHECK_EQUAL(static_cast<std::size_t>(received->logPriority_),
+                          static_cast<std::size_t>(LogPriority::Info));
+        const std::string text(received->message_.data());
+        BOOST_CHECK(seen.insert(text).second);
+        BOOST_REQUIRE(consumer.releaseMessage(*received, false));
+    }
+    BOOST_CHECK_EQUAL(seen.size(), expected);
+
+    ConsumerProbe<128>::MessageBody_t* extra = nullptr;
+    BOOST_CHECK(!consumer.getMessage(extra, false));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
