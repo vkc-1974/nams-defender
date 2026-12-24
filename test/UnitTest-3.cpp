@@ -110,7 +110,7 @@ using AlignedNodeStorage_t = AlignedMPMCBQueueNodeStraights<QueueValue>::Aligned
 using ShMemQueueAllocator = bip::allocator<AlignedNodeStorage_t,
                                            bip::managed_shared_memory::segment_manager>;
 
-using QueueShMem_t = Defender::Common::MPMCBoundedQueue2<QueueValue, ShMemQueueAllocator>;
+using QueueShMem_t = Defender::Common::MPMCBoundedQueue<QueueValue, ShMemQueueAllocator>;
 using Queue_t = QueueShMem_t;
 using QueueShMemAllocator_t = bip::allocator<Queue_t, ShMemSegmentManager>;
 

@@ -4,6 +4,7 @@
 #define BOOST_TEST_DYN_LINK
 #define BOOST_TEST_MAIN
 #include "Defender/Common/MPMCBoundedQueue.h"
+#include "Defender/Common/Impl/ForkedLogBase.h"
 #include <boost/lexical_cast.hpp>
 #include <boost/test/unit_test.hpp>
 #include <boost/interprocess/managed_shared_memory.hpp>
@@ -11,6 +12,13 @@
 #include <thread>
 #include <random>
 #include <iomanip>
+#include <format>
+#include <string>
+#include <vector>
+#include <limits>
+#include <cstdio>
+#include <stdexcept>
+#include <unistd.h>
 
 using namespace Defender;
 using namespace Defender::Common;
@@ -30,8 +38,8 @@ using AlignedNodeStorage_t = AlignedMPMCBQueueNodeStraights<QueueValue>::Aligned
 using ShMemQueueAllocator = bip::allocator<AlignedNodeStorage_t,
                                            bip::managed_shared_memory::segment_manager>;
 
-using QueueStd_t = Defender::Common::MPMCBoundedQueue2<QueueValue>;
-using QueueShMem_t = Defender::Common::MPMCBoundedQueue2<QueueValue,
+using QueueStd_t = Defender::Common::MPMCBoundedQueue<QueueValue>;
+using QueueShMem_t = Defender::Common::MPMCBoundedQueue<QueueValue,
                                                          ShMemQueueAllocator>;
 
 const std::size_t Capacity = 4 * 1024;
@@ -116,10 +124,10 @@ struct ShMemRemove {
 
 const char* ShMemRemove::SharedMemorySegmentName = "SH-MEM-UnitTest-1";
 
-template <class Queue_t> void
-doTest(Queue_t& q) {
-    typename Queue_t::Type_t producerData({0, 0, false});
-    typename Queue_t::Type_t consumerData({0, 0, false});
+template <class Queue> void
+doTest(Queue& q) {
+    typename Queue::Type_t producerData({0, 0, false});
+    typename Queue::Type_t consumerData({0, 0, false});
     std::size_t publishedMsgs = 0;
     std::size_t receivedMsgs = 0;
 
@@ -131,7 +139,7 @@ doTest(Queue_t& q) {
 
     size_t lastIterationAttempts = 0;
 
-    std::jthread conThread(consumer<Queue_t>,
+    std::jthread conThread(consumer<Queue>,
                            std::ref(q),
                            std::ref(receivedMsgs),
                            std::ref(consumerData),
@@ -148,7 +156,7 @@ doTest(Queue_t& q) {
         while (attempts) {
             bool last = (idx + 1 == Iterations);
 
-            if ((res = q.push(typename Queue_t::Type_t({v64, v32, last}))) == true) {
+            if ((res = q.push(typename Queue::Type_t({v64, v32, last}))) == true) {
                 break;
             }
 
@@ -212,6 +220,92 @@ doTest(Queue_t& q) {
     BOOST_REQUIRE_BITWISE_EQUAL(producerData.f2_, consumerData.f2_);
 }
 
+struct LifetimeTracked {
+    static int live;
+    explicit LifetimeTracked(const int v) : value(v) { ++live; }
+    LifetimeTracked(const LifetimeTracked&) = delete;
+    LifetimeTracked& operator=(const LifetimeTracked&) = delete;
+    ~LifetimeTracked() { --live; }
+    int value;
+};
+
+int LifetimeTracked::live = 0;
+
+struct ShMemNameGuard {
+    explicit ShMemNameGuard(std::string name) : name_(std::move(name)) {
+        bip::shared_memory_object::remove(name_.c_str());
+    }
+
+    ~ShMemNameGuard() {
+        bip::shared_memory_object::remove(name_.c_str());
+    }
+
+    ShMemNameGuard(const ShMemNameGuard&) = delete;
+    ShMemNameGuard& operator=(const ShMemNameGuard&) = delete;
+
+    const std::string& name() const noexcept { return name_; }
+
+private:
+    std::string name_;
+};
+
+template <std::size_t MessageLength>
+class ProducerProbe : public ForkedMessagePipeProducer<MessageLength> {
+public:
+    using Base = ForkedMessagePipeProducer<MessageLength>;
+    using MessagePipeBase_t = typename Base::MessagePipeBase_t;
+    using MessageBody_t = typename Base::MessageBody_t;
+
+    ProducerProbe(const LogOptions& logOptions, const std::string& name, const std::size_t capacity)
+        : Base(logOptions, name, capacity) {}
+
+    bool isValid() const noexcept {
+        return this->segmentData_ != nullptr && this->segmentData_->isValid();
+    }
+
+    std::size_t capacity() const noexcept {
+        return this->segmentData_->capacity_;
+    }
+
+    void cleanUp() {
+        this->cleanUpShMemSegment();
+    }
+
+    static std::size_t segmentSize(const std::size_t capacity) {
+        return MessagePipeBase_t::getSharedMemorySegmentSize(capacity);
+    }
+
+    using Base::reserveMessage;
+    using Base::pushMessage;
+};
+
+template <std::size_t MessageLength>
+class ConsumerProbe : public ForkedMessagePipeConsumer<MessageLength> {
+public:
+    using Base = ForkedMessagePipeConsumer<MessageLength>;
+    using MessageBody_t = typename Base::MessageBody_t;
+
+    ConsumerProbe(const LogOptions& logOptions, const std::string& name)
+        : Base(logOptions, name) {}
+
+    bool isValid() const noexcept {
+        return this->segmentData_ != nullptr && this->segmentData_->isValid();
+    }
+
+    std::size_t capacity() const noexcept {
+        return this->segmentData_->capacity_;
+    }
+
+    using Base::getMessage;
+    using Base::releaseMessage;
+};
+
+template <class MessageBody>
+void fillMessage(MessageBody& body, const std::size_t tid, const char* text) {
+    body.tid_ = tid;
+    std::snprintf(body.message_.data(), body.message_.size(), "%s", text);
+}
+
 }  // namespace
 
 BOOST_AUTO_TEST_SUITE(Defender_Common_UnitTest_1)
@@ -262,6 +356,151 @@ BOOST_AUTO_TEST_CASE(test_case_2) {
     Queue_t q(Capacity, managedShMem.get_segment_manager());
 
     doTest(q);
+}
+
+BOOST_AUTO_TEST_CASE(test_case_3_queue_validation_and_boundaries) {
+    using Queue_t = QueueStd_t;
+
+    BOOST_CHECK_THROW(Queue_t(0), std::runtime_error);
+    BOOST_CHECK_THROW(Queue_t(1), std::runtime_error);
+    BOOST_CHECK_THROW(Queue_t(3), std::runtime_error);
+    BOOST_CHECK_THROW(Queue_t::calculateStorageSize(0), std::runtime_error);
+    BOOST_CHECK_THROW(Queue_t::calculateStorageSize(1), std::runtime_error);
+    BOOST_CHECK_THROW(Queue_t::calculateStorageSize(3), std::runtime_error);
+
+    const std::size_t tooLarge = std::size_t{1} << (std::numeric_limits<std::size_t>::digits - 1);
+    BOOST_CHECK_THROW(Queue_t::validateCapacity(tooLarge), std::runtime_error);
+    BOOST_CHECK_EQUAL(Queue_t::calculateStorageSize(2),
+                      sizeof(Queue_t) + 2 * sizeof(Queue_t::AlignedNodeStorage_t));
+
+    Queue_t q(2);
+    BOOST_CHECK(q.isValid(2));
+    BOOST_CHECK(!q.isValid(4));
+
+    QueueValue first{1, 11, false};
+    QueueValue second{2, 22, true};
+    QueueValue out{0, 0, false};
+
+    BOOST_CHECK(!q.pop(out));
+    BOOST_REQUIRE(q.push(first));
+    BOOST_REQUIRE(q.push(second));
+    BOOST_CHECK(!q.push(QueueValue{3, 33, false}));
+    BOOST_REQUIRE(q.pop(out));
+    BOOST_CHECK_EQUAL(out.f1_, first.f1_);
+    BOOST_CHECK_EQUAL(out.f2_, first.f2_);
+    BOOST_CHECK_EQUAL(out.f3_, first.f3_);
+    BOOST_REQUIRE(q.pop(out));
+    BOOST_CHECK_EQUAL(out.f1_, second.f1_);
+    BOOST_CHECK_EQUAL(out.f2_, second.f2_);
+    BOOST_CHECK_EQUAL(out.f3_, second.f3_);
+    BOOST_CHECK(!q.pop(out));
+
+    for (std::size_t i = 0; i < 64; ++i) {
+        QueueValue v{i, static_cast<std::uint32_t>(i), (i == 63)};
+        BOOST_REQUIRE(q.push(v));
+        BOOST_REQUIRE(q.pop(out));
+        BOOST_CHECK_EQUAL(out.f1_, v.f1_);
+        BOOST_CHECK_EQUAL(out.f2_, v.f2_);
+        BOOST_CHECK_EQUAL(out.f3_, v.f3_);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(test_case_4_aligned_storage_lifetime) {
+    AlignedStorage<LifetimeTracked> storage;
+
+    auto& obj = storage.construct(42);
+    BOOST_CHECK_EQUAL(obj.value, 42);
+    BOOST_CHECK_EQUAL(LifetimeTracked::live, 1);
+    storage.destroy();
+    BOOST_CHECK_EQUAL(LifetimeTracked::live, 0);
+}
+
+BOOST_AUTO_TEST_CASE(test_case_5_shared_segment_attach_and_lifetime) {
+    const std::string baseName = std::format("SH-MEM-UnitTest-1-pipe-{}", getpid());
+
+    {
+        const ShMemNameGuard guard(baseName + "-create");
+        const auto& name = guard.name();
+
+        BOOST_CHECK_THROW((ProducerProbe<128>(LogOptions{}, name, 3)), std::runtime_error);
+        BOOST_CHECK(access(("/dev/shm/" + name).c_str(), F_OK) != 0);
+
+        ProducerProbe<128> producer(LogOptions{}, name, 8);
+        BOOST_REQUIRE(producer.isValid());
+        BOOST_CHECK_EQUAL(producer.capacity(), 8u);
+        BOOST_CHECK_EQUAL(access(("/dev/shm/" + name).c_str(), F_OK), 0);
+        BOOST_CHECK(producer.segmentSize(8) > 0);
+
+        producer.cleanUp();
+        BOOST_CHECK(access(("/dev/shm/" + name).c_str(), F_OK) != 0);
+        BOOST_CHECK(!bip::shared_memory_object::remove(name.c_str()));
+    }
+
+    {
+        const ShMemNameGuard guard(baseName + "-attach");
+        const auto& name = guard.name();
+
+        ProducerProbe<128> producer(LogOptions{}, name, 8);
+        BOOST_REQUIRE(producer.isValid());
+        ConsumerProbe<128> consumer(LogOptions{}, name);
+        BOOST_REQUIRE(consumer.isValid());
+        BOOST_CHECK_EQUAL(consumer.capacity(), 8u);
+
+        ProducerProbe<128>::MessageBody_t* reserved = nullptr;
+        BOOST_REQUIRE(producer.reserveMessage(reserved, false));
+        BOOST_REQUIRE(reserved != nullptr);
+        BOOST_CHECK_LT(reserved->msgIdx_, 8u);
+        fillMessage(*reserved, 0x1234, "p0.1 message one");
+        BOOST_REQUIRE(producer.pushMessage(*reserved, false));
+
+        ConsumerProbe<128>::MessageBody_t* received = nullptr;
+        BOOST_REQUIRE(consumer.getMessage(received, false));
+        BOOST_REQUIRE(received != nullptr);
+        BOOST_CHECK_EQUAL(received->msgIdx_, reserved->msgIdx_);
+        BOOST_CHECK_EQUAL(received->tid_, 0x1234u);
+        BOOST_CHECK_EQUAL(std::string(received->message_.data()), "p0.1 message one");
+        BOOST_REQUIRE(consumer.releaseMessage(*received, false));
+
+        BOOST_REQUIRE(producer.reserveMessage(reserved, false));
+        BOOST_REQUIRE(reserved != nullptr);
+        fillMessage(*reserved, 0x5678, "p0.1 message two");
+        std::function<bool(std::size_t)> allow = [](const std::size_t attempt) {
+            return attempt < 32;
+        };
+        BOOST_REQUIRE(producer.pushMessage(*reserved, allow));
+
+        received = nullptr;
+        BOOST_REQUIRE(consumer.getMessage(received, allow));
+        BOOST_REQUIRE(received != nullptr);
+        BOOST_CHECK_EQUAL(received->tid_, 0x5678u);
+        BOOST_CHECK_EQUAL(std::string(received->message_.data()), "p0.1 message two");
+        BOOST_REQUIRE(consumer.releaseMessage(*received, allow));
+
+        BOOST_REQUIRE(producer.reserveMessage(reserved, false));
+        BOOST_REQUIRE(reserved != nullptr);
+        BOOST_REQUIRE(producer.reserveMessage(reserved, false));
+        BOOST_REQUIRE(reserved != nullptr);
+    }
+
+    {
+        const ShMemNameGuard guard(baseName + "-missing");
+        const auto& name = guard.name();
+
+        {
+            bip::managed_shared_memory raw(bip::create_only, name.c_str(), 16 * 1024);
+            BOOST_CHECK(raw.get_segment_manager() != nullptr);
+        }
+        BOOST_CHECK_THROW((ConsumerProbe<128>(LogOptions{}, name)), std::runtime_error);
+    }
+
+    {
+        const ShMemNameGuard guard(baseName + "-mismatch");
+        const auto& name = guard.name();
+
+        ProducerProbe<128> producer(LogOptions{}, name, 8);
+        BOOST_REQUIRE(producer.isValid());
+        BOOST_CHECK_THROW((ConsumerProbe<64>(LogOptions{}, name)), std::runtime_error);
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

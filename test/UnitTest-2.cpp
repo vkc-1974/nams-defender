@@ -65,8 +65,8 @@ using AlignedNodeStorage_t = AlignedMPMCBQueueNodeStraights<QueueValue>::Aligned
 using ShMemQueueAllocator = bip::allocator<AlignedNodeStorage_t,
                                            bip::managed_shared_memory::segment_manager>;
 
-using QueueStd_t = Defender::Common::MPMCBoundedQueue2<QueueValue>;
-using QueueShMem_t = Defender::Common::MPMCBoundedQueue2<QueueValue, ShMemQueueAllocator>;
+using QueueStd_t = Defender::Common::MPMCBoundedQueue<QueueValue>;
+using QueueShMem_t = Defender::Common::MPMCBoundedQueue<QueueValue, ShMemQueueAllocator>;
 
 using ThreadVector_t = std::vector<std::jthread>;
 

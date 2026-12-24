@@ -9,6 +9,8 @@
 #include <boost/exception/diagnostic_information.hpp>
 #include <boost/asio.hpp>
 #include <chrono>
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -42,7 +44,7 @@ namespace Common {
 //! @details Index Collector Unit is intended to manage indexes of shared
 //!          objects; Index Collector Unit is based on MPMC ("Multy Producers -
 //!          Multy Consumers") lock free queue
-//!          (see @ref Defender::Common::MPMCBoundedQueue2)
+//!          (see @ref Defender::Common::MPMCBoundedQueue)
 //!
 class IndexCollector {
 public:
@@ -50,6 +52,8 @@ public:
     using AlignedNodeStorage_t = typename Defender::Common::AlignedMPMCBQueueNodeStraights<Index_t>::AlignedNodeStorage_t;
     using Allocator_t = boost::interprocess::allocator<AlignedNodeStorage_t,
                                                        boost::interprocess::managed_shared_memory::segment_manager>;
+    using Queue_t = Defender::Common::MPMCBoundedQueue<Index_t, Allocator_t>;
+
     //!
     //! @brief Calculate shared memory segment size
     //!
@@ -63,7 +67,15 @@ public:
     //!         Unit for passed `capacity` value
     //!
     static std::size_t getSharedMemorySegmentSize(const std::size_t capacity) {
-        return sizeof(struct IndexCollector) + sizeof(AlignedNodeStorage_t) * capacity;
+        Queue_t::validateCapacity(capacity);
+        if (capacity > std::numeric_limits<std::size_t>::max() / sizeof(AlignedNodeStorage_t)) {
+            throw std::length_error("Index collector segment size overflow");
+        }
+        const std::size_t bodySize = sizeof(AlignedNodeStorage_t) * capacity;
+        if (bodySize > std::numeric_limits<std::size_t>::max() - sizeof(IndexCollector)) {
+            throw std::length_error("Index collector segment size overflow");
+        }
+        return sizeof(IndexCollector) + bodySize;
     }
 
     //!
@@ -80,15 +92,14 @@ public:
     }
 
     //!
-    //! @brief Constructor
+    //! @brief Check whether collector queue storage is consistent
     //!
-    //! @details This constructor is intended to be used on "Message Consumer" side
+    //! @param[in] expectedCapacity expected queue capacity
     //!
-    //! @param[in] allocator allocator to get a memory segment for MPMC queue; usually
-    //!                      shared memory segment allocator is used
+    //! @return `true` if collector queue is initialized and matches expected capacity
     //!
-    inline IndexCollector(const Allocator_t& allocator)
-        : queue_(allocator) {
+    bool isValid(const std::size_t expectedCapacity) const noexcept {
+        return queue_.isValid(expectedCapacity);
     }
 
     IndexCollector() = delete;
@@ -122,8 +133,6 @@ public:
     }
 
 protected:
-    using Queue_t = Defender::Common::MPMCBoundedQueue2<Index_t, Allocator_t>;
-
     //!
     //! @brief MPMC lock free queue to callect indexes
     //!
@@ -250,14 +259,25 @@ protected:
         //! @return shared memory segment size (in bytes)
         //!
         static constexpr std::size_t getSharedMemorySegmentSize(const std::size_t capacity) {
-            using AlignedSharedMemorySegmentStorage_t = Defender::Common::AlignedStorage<SharedMemorySegment>;
-            using AlignedAtomicPIDStorage_t = Defender::Common::AlignedStorage<std::atomic<pid_t>>;
-            return sizeof(AlignedSharedMemorySegmentStorage_t) +
-                2 * IndexCollector::getSharedMemorySegmentSize(capacity) +
-                sizeof(AlignedMessageBodyStorage_t) * capacity +
-                2 * sizeof(AlignedAtomicPIDStorage_t);
-                ///// 2 * sizeof(std::aligned_storage<sizeof(std::atomic<pid_t>), std::alignment_of<std::atomic<pid_t>>::value>::type);
+            IndexCollector::Queue_t::validateCapacity(capacity);
+
+            // Segment manager header plus per-allocation bookkeeping/alignment
+            // for SharedMemorySegment itself, two index queues and msgBuffers.
+            constexpr std::size_t segmentManagerOverhead =
+                sizeof(boost::interprocess::managed_shared_memory::segment_manager) +
+                16 * alignof(std::max_align_t);
+
+            const std::size_t nodeBodiesSize = checkedMul(sizeof(typename IndexCollector::AlignedNodeStorage_t), capacity);
+            const std::size_t queueBodiesSize = checkedAdd(nodeBodiesSize, nodeBodiesSize);
+            const std::size_t messageBodiesSize = checkedMul(sizeof(AlignedMessageBodyStorage_t), capacity);
+
+            return checkedAdd(sizeof(SharedMemorySegment),
+                              checkedAdd(queueBodiesSize,
+                                         checkedAdd(messageBodiesSize, segmentManagerOverhead)));
         }
+
+        static constexpr std::uint64_t SegmentMagic = 0x4E414D5344454655ULL;
+        static constexpr std::uint32_t SegmentLayoutVersion = 2;
 
         SharedMemorySegment() = delete;
         SharedMemorySegment(const SharedMemorySegment&) = delete;
@@ -274,31 +294,59 @@ protected:
         //!                      segment allocator is used)
         //!
         SharedMemorySegment(const std::size_t capacity, const AlignedMessageBodyStorageAllocator_t& allocator)
-            : capacity_(capacity),
-              freeBufferIndexCollector_(capacity, allocator),
-              populatedBufferIndexCollector_(capacity, allocator),
+            : magic_(SegmentMagic),
+              layoutVersion_(SegmentLayoutVersion),
+              messageLength_(MessageLength),
+              messageBodySize_(sizeof(MessageBody_t)),
+              queueNodeStorageSize_(sizeof(typename IndexCollector::AlignedNodeStorage_t)),
+              capacity_(IndexCollector::Queue_t::validateCapacity(capacity)),
+              freeBufferIndexCollector_(capacity_, allocator),
+              populatedBufferIndexCollector_(capacity_, allocator),
               allocator_(allocator) {
             msgBuffers_ = allocator_.allocate(capacity_);
-        }
-
-        //!
-        //! @brief Constructor
-        //!
-        //! @details This constructor is intended to be used on "Message Consumer" side
-        //!
-        //! @param[in] allocator memory allocator to be used for memory
-        //!                      allocation purposes (usually shared memory
-        //!                      segment allocator is used)
-        //!
-        SharedMemorySegment(const AlignedMessageBodyStorageAllocator_t& allocator)
-            : freeBufferIndexCollector_(allocator),
-              populatedBufferIndexCollector_(allocator),
-              allocator_(allocator) {
+            std::size_t constructed = 0;
+            try {
+                for (; constructed < capacity_; ++constructed) {
+                    auto& msg = msgBuffers_[constructed].construct();
+                    msg.msgIdx_ = constructed;
+                }
+            } catch (...) {
+                for (std::size_t idx = 0; idx < constructed; ++idx) {
+                    msgBuffers_[idx].destroy();
+                }
+                allocator_.deallocate(msgBuffers_, capacity_);
+                msgBuffers_ = nullptr;
+                throw;
+            }
         }
 
         ~SharedMemorySegment() {
-            allocator_.deallocate(msgBuffers_, capacity_);
-            msgBuffers_ = {};
+            if (msgBuffers_ != nullptr) {
+                for (std::size_t idx = 0; idx < capacity_; ++idx) {
+                    msgBuffers_[idx].destroy();
+                }
+                allocator_.deallocate(msgBuffers_, capacity_);
+                msgBuffers_ = nullptr;
+            }
+        }
+
+        //!
+        //! @brief Validate shared segment layout and internal state
+        //!
+        //! @return `true` if segment was created for the same MessageLength and
+        //!         contains consistent queue/message storages
+        //!
+        bool isValid() const noexcept {
+            return magic_ == SegmentMagic &&
+                   layoutVersion_ == SegmentLayoutVersion &&
+                   messageLength_ == MessageLength &&
+                   messageBodySize_ == sizeof(MessageBody_t) &&
+                   queueNodeStorageSize_ == sizeof(typename IndexCollector::AlignedNodeStorage_t) &&
+                   capacity_ >= 2 &&
+                   (capacity_ & (capacity_ - 1)) == 0 &&
+                   msgBuffers_ != nullptr &&
+                   freeBufferIndexCollector_.isValid(capacity_) &&
+                   populatedBufferIndexCollector_.isValid(capacity_);
         }
 
         //!
@@ -306,9 +354,11 @@ protected:
         //!        messages
         //!
         inline void resetBufferIndexes() {
+            if (msgBuffers_ == nullptr) {
+                throw std::runtime_error("Message buffers are not initialized");
+            }
             for (std::size_t idx = 0; idx < capacity_; idx++) {
-                auto& msg = msgBuffers_[idx].value();
-                msg.msgIdx_ = idx;
+                msgBuffers_[idx].value().msgIdx_ = idx;
             }
         }
 
@@ -347,6 +397,15 @@ protected:
         pid_t getConsumer() const {
             return consumerPId_.load(std::memory_order_consume);
         }
+
+        //!
+        //! Shared memory layout cookie
+        //!
+        std::uint64_t magic_ = SegmentMagic;
+        std::uint32_t layoutVersion_ = SegmentLayoutVersion;
+        std::size_t messageLength_ = 0;
+        std::size_t messageBodySize_ = 0;
+        std::size_t queueNodeStorageSize_ = 0;
 
         //!
         //! MPMC queue capacity
@@ -390,6 +449,23 @@ protected:
         typename AlignedMessageBodyStorageAllocator_t::pointer msgBuffers_ = {};
 
     private:
+        static constexpr std::size_t checkedAdd(const std::size_t lhs, const std::size_t rhs) {
+            if (lhs > std::numeric_limits<std::size_t>::max() - rhs) {
+                throw std::length_error("Shared memory segment size overflow");
+            }
+            return lhs + rhs;
+        }
+
+        static constexpr std::size_t checkedMul(const std::size_t lhs, const std::size_t rhs) {
+            if (lhs != 0 && rhs > std::numeric_limits<std::size_t>::max() / lhs) {
+                throw std::length_error("Shared memory segment size overflow");
+            }
+            return lhs * rhs;
+        }
+
+        static_assert(std::atomic<pid_t>::is_always_lock_free,
+                      "std::atomic<pid_t> must be always lock-free for interprocess use");
+
         //!
         //! Memory allocator to prepare @ref msgBuffers_
         //! **NOTE:** SharedMemorySegment instance should be allocated
@@ -421,14 +497,30 @@ protected:
                     const std::size_t capacity,
                     const boost::interprocess::permissions& perm = boost::interprocess::permissions())
         : options_(logOptions),
+          segmentName_(name),
           segment_(boost::interprocess::create_only,
                    name.c_str(),
                    getSharedMemorySegmentSize(capacity),
                    nullptr,
                    perm),
-          segmentData_(segment_.construct<SharedMemorySegment_t>(SharedMemorySegmentName.data())(capacity,
-                                                                                                  AlignedMessageBodyStorageAllocator_t(segment_.get_segment_manager()))) {
-        initFreeBufferIndexCollector(capacity);
+          segmentData_(nullptr) {
+        try {
+            segmentData_ = segment_.construct<SharedMemorySegment_t>(SharedMemorySegmentName.data())(capacity,
+                                                                                                    AlignedMessageBodyStorageAllocator_t(segment_.get_segment_manager()));
+            if (segmentData_ == nullptr || !segmentData_->isValid()) {
+                throw std::runtime_error(std::format("Unable to initialize shared memory segment [{}]", name));
+            }
+            initFreeBufferIndexCollector(capacity);
+        } catch (...) {
+            if (segmentData_ != nullptr) {
+                segment_.destroy<SharedMemorySegment_t>(SharedMemorySegmentName.data());
+                segmentData_ = nullptr;
+            }
+            if (!segmentName_.empty()) {
+                boost::interprocess::shared_memory_object::remove(segmentName_.c_str());
+            }
+            throw;
+        }
     }
 
     //!
@@ -442,9 +534,21 @@ protected:
     MessagePipeBase(const Defender::Common::LogOptions& logOptions,
                     const std::string& name)
         : options_(logOptions),
+          segmentName_(name),
           segment_(boost::interprocess::open_only,
                    name.c_str()),
-          segmentData_(segment_.find_or_construct<SharedMemorySegment_t>(SharedMemorySegmentName.data())(AlignedMessageBodyStorageAllocator_t(segment_.get_segment_manager()))) {
+          segmentData_(nullptr) {
+        auto found = segment_.find<SharedMemorySegment_t>(SharedMemorySegmentName.data());
+        if (found.first == nullptr || found.second != 1) {
+            throw std::runtime_error(std::format("Shared memory segment [{}] does not contain single [{}]",
+                                                 name,
+                                                 SharedMemorySegmentName));
+        }
+        if (!found.first->isValid()) {
+            throw std::runtime_error(std::format("Shared memory segment [{}] has incompatible layout or corrupted state",
+                                                 name));
+        }
+        segmentData_ = found.first;
     }
 
     virtual ~MessagePipeBase() = default;
@@ -455,7 +559,16 @@ protected:
     //!
     //!
     void cleanUpShMemSegment() {
-        boost::interprocess::shared_memory_object::remove(segmentName_.c_str());
+        if (segmentName_.empty()) {
+            return;
+        }
+        if (!boost::interprocess::shared_memory_object::remove(segmentName_.c_str())) {
+#ifdef FORKED_LOG_INTERNAL_PRINT
+            fprintf(stderr,
+                    "Unable to remove shared memory segment [%s]\n",
+                    segmentName_.c_str());
+#endif // FORKED_LOG_INTERNAL_PRINT
+        }
     }
 
     //!
@@ -466,13 +579,27 @@ protected:
     //!
     void
     initFreeBufferIndexCollector(const std::size_t capacity) {
-        if (segmentData_) {
-            segmentData_->resetBufferIndexes();
+        if (segmentData_ == nullptr) {
+            throw std::runtime_error("Shared memory segment is not initialized");
+        }
+        segmentData_->resetBufferIndexes();
 
-            for (Index_t idx = 0; idx < capacity; idx++) {
-                segmentData_->freeBufferIndexCollector_.push(idx);
+        for (Index_t idx = 0; idx < capacity; idx++) {
+            if (!segmentData_->freeBufferIndexCollector_.push(idx)) {
+                throw std::runtime_error("Unable to initialize free buffer index queue");
             }
         }
+    }
+
+    //!
+    //! @brief Validate message buffer index against segment capacity
+    //!
+    //! @param[in] idx message buffer index
+    //!
+    //! @return `true` if index addresses existing message buffer
+    //!
+    bool isValidMessageIndex(const Index_t idx) const noexcept {
+        return segmentData_ != nullptr && idx < segmentData_->capacity_;
     }
 
     //!
@@ -574,6 +701,9 @@ protected:
 
         do {
             if (this->segmentData_->freeBufferIndexCollector_.pop(idx)) {
+                if (!this->isValidMessageIndex(idx)) {
+                    throw std::runtime_error("Free buffer index is out of segment capacity");
+                }
                 assert(this->segmentData_->msgBuffers_[idx].value().msgIdx_ == idx);
                 msg = &this->segmentData_->msgBuffers_[idx].value();
 
@@ -602,6 +732,9 @@ protected:
         std::size_t attemptCount = 0;
         while (func(attemptCount)) {
             if (this->segmentData_->freeBufferIndexCollector_.pop(idx)) {
+                if (!this->isValidMessageIndex(idx)) {
+                    throw std::runtime_error("Free buffer index is out of segment capacity");
+                }
                 auto& msgBody = this->segmentData_->msgBuffers_[idx].value();
 #ifdef FORKED_LOG_INTERNAL_PRINT
                 if (msgBody.msgIdx_!=idx) {
@@ -754,6 +887,9 @@ public:
 
         do {
             if (this->segmentData_->populatedBufferIndexCollector_.pop(idx)) {
+                if (!this->isValidMessageIndex(idx)) {
+                    throw std::runtime_error("Populated buffer index is out of segment capacity");
+                }
                 auto& msgBody = this->segmentData_->msgBuffers_[idx].value();
                 assert(msgBody.msgIdx_ == idx);
                 msg = &msgBody;
@@ -787,9 +923,12 @@ public:
         std::size_t attemptCount = 0;
         while (func(attemptCount)) {
             if (this->segmentData_->populatedBufferIndexCollector_.pop(idx)) {
+                if (!this->isValidMessageIndex(idx)) {
+                    throw std::runtime_error("Populated buffer index is out of segment capacity");
+                }
                 auto& msgBody = this->segmentData_->msgBuffers_[idx].value();
                 assert(msgBody.msgIdx_ == idx);
-                msg = msgBody.value();
+                msg = &msgBody;
                 return true;
             }
             attemptCount++;
