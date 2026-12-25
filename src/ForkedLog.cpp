@@ -183,10 +183,6 @@ template <> bool LogOptions::get<LogOptions::OptionEnum::OptionThreadID>() const
     return (options_ & toIntegral(OptionFlags::ThreadIDFlag));
 }
 
-LogTraits::LogTraits()
-    : logPriority_(LogPriority::Emerg) {
-}
-
 LogTraits::LogTraits(const std::string logSource,
                      const LogPriority logPriority /*= LogPriority::Emerg*/,
                      const LogOptions& options /*= LogOptions()*/)
@@ -195,33 +191,10 @@ LogTraits::LogTraits(const std::string logSource,
       options_(options) {
 }
 
-const CPUSet_t ForkedLogTraits::DefaultCPUSet = CPUSet_t();
-
-ForkedLogTraits::ForkedLogTraits()
-    : flushPeriod_(ForkedLogTraits::DefaulFlushPeriod),
-      stopSignal_(ForkedLogTraits::DefaultStopSignal),
-      messageLength_(ForkedLogTraits::DefaultMessageLength),
-      messageQueueSize_(ForkedLogTraits::DefaultMessageQueueSize),
-      fieldDelimiterSymbol_(ForkedLogTraits::DefaultFieldDelimiterSymbol),
-      maxAttemptNumber_(ForkedLogTraits::DefaultMaxAttemptNumber),
-      cpuAffinityPolicy_(ForkedLogTraits::DefaultCPUAffinityPolicy),
-      cpuSet_(ForkedLogTraits::DefaultCPUSet),
-      idlePeriod_(ForkedLogTraits::DefaultIdlePeriod) {
-}
-
 ForkedLogTraits::ForkedLogTraits(const std::string& hostName,
                                  const std::string& sharedMemorySegmentName)
     : hostName_(hostName),
-      sharedMemorySegmentName_(sharedMemorySegmentName),
-      flushPeriod_(ForkedLogTraits::DefaulFlushPeriod),
-      stopSignal_(ForkedLogTraits::DefaultStopSignal),
-      messageLength_(ForkedLogTraits::DefaultMessageLength),
-      messageQueueSize_(ForkedLogTraits::DefaultMessageQueueSize),
-      fieldDelimiterSymbol_(ForkedLogTraits::DefaultFieldDelimiterSymbol),
-      maxAttemptNumber_(ForkedLogTraits::DefaultMaxAttemptNumber),
-      cpuAffinityPolicy_(ForkedLogTraits::DefaultCPUAffinityPolicy),
-      cpuSet_(ForkedLogTraits::DefaultCPUSet),
-      idlePeriod_(ForkedLogTraits::DefaultIdlePeriod) {
+      sharedMemorySegmentName_(sharedMemorySegmentName) {
 }
 
 ITimestampRepresentationUnitSPtr_t buildTimestampRepresentationUnit(const LogOptions& options) {

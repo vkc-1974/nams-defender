@@ -1126,7 +1126,7 @@ public:
     //! @details Flushing procedure is a periodic activated process that extracts
     //!          posted messages and flushes them
     void run() {
-        flushTimer_.expires_after(flushPeriod_);
+        flushTimer_.expires_after(forkedLogTraits_.flushPeriod_);
         flushTimer_.async_wait([this](const boost::system::error_code& ec) {
             flushTimerHandler(ec);
         });
@@ -1156,19 +1156,15 @@ protected:
                                 const ITimestampRepresentationUnitSPtr_t timestampRepresentationUnit) try
         : ForkedMessagePipeConsumer_t(logTraits.options_,
                                       forkedLogTraits.sharedMemorySegmentName_),
+          logTraits_(logTraits),
+          forkedLogTraits_(forkedLogTraits),
           ioService_(ioService),
-          logSource_(logTraits.logSource_),
-          hostName_(forkedLogTraits.hostName_),
           flushTimer_(ioService),
           signal_(ioService),
-          flushPeriod_(forkedLogTraits.flushPeriod_),
           timestampRepresentationUnit_(timestampRepresentationUnit),
           hasStopped_(false),
-          fieldDelimiterSymbol_(forkedLogTraits.fieldDelimiterSymbol_),
-          idleCycleNumber_(0),
-          idlePeriod_(forkedLogTraits.idlePeriod_),
-          threadID_(logTraits.options_.get<Defender::Common::LogOptions::OptionEnum::OptionThreadID>()) {
-        signal_.add(forkedLogTraits.stopSignal_);
+          idleCycleNumber_(0) {
+        signal_.add(forkedLogTraits_.stopSignal_);
     } catch (const std::exception& excp) {
         fprintf(stderr,
                 "%s[%d]: STD exception: [%s]\n",
@@ -1259,7 +1255,7 @@ protected:
         } else {
             if (msgCount == 0) {
                 ///// if ((idleCycleNumber_ = ++idleCycleNumber_ % idlePeriod_) == 0) {
-                idleCycleNumber_ = (idleCycleNumber_ + 1) % idlePeriod_;
+                idleCycleNumber_ = (idleCycleNumber_ + 1) % forkedLogTraits_.idlePeriod_;
                 if (idleCycleNumber_ == 0) {
                     idleFlush();
                 }
@@ -1311,7 +1307,7 @@ protected:
         doFlushing(producer);
 
         if (producerProcessIsAlive() && hasStopped_ == false) {
-            flushTimer_.expires_after(flushPeriod_);
+            flushTimer_.expires_after(forkedLogTraits_.flushPeriod_);
             flushTimer_.async_wait([this](const boost::system::error_code& ec) {
                 flushTimerHandler(ec);
             });
@@ -1355,19 +1351,19 @@ protected:
     }
 
     //!
+    //! Logger traits
+    //!
+    LogTraits logTraits_;
+
+    //!
+    //! Forked Logger specific traits
+    //!
+    ForkedLogTraits forkedLogTraits_;
+
+    //!
     //! Boost ASIO context
     //!
     boost::asio::io_context& ioService_;
-
-    //!
-    //! Log source option (put into resulting diagnostic message)
-    //!
-    std::string logSource_;
-
-    //!
-    //! Log source host name (put into resulting diagnostic message)
-    //!
-    std::string hostName_;
 
     //!
     //! Timer unit to set up periodic flushing process
@@ -1378,11 +1374,6 @@ protected:
     //! Signal set unit (used for stopping signal handling)
     //!
     boost::asio::signal_set signal_;
-
-    //!
-    //! Flush period
-    //!
-    ForkedLogTraits::FlushPeriod_t flushPeriod_;
 
     //!
     //! Time Representation Unit
@@ -1396,30 +1387,11 @@ protected:
     bool hasStopped_;
 
     //!
-    //! Field delimiter symbol (used to compose resulting diagnostic message)
-    //!
-    char fieldDelimiterSymbol_;
-
-    //!
     //! Idle cycle count; it is incremented in periodically invoked flushing
     //! procedure (see @ref ForkedLoggerMessageConsumer::doFlushing) if no
     //! any messages have been posted
     //!
     std::size_t idleCycleNumber_;
-
-    //!
-    //! Idle period (in cycle number), if
-    //! @ref ForkedLoggerMessageConsumer::idleCycleNumber_ reaches
-    //! @ref ForkedLoggerMessageConsumer::idlePeriod_ flushing procedure does
-    //! force flushing to complete synchronization of diagnostic message storage
-    //! (e.g. a file)
-    //!
-    std::size_t idlePeriod_;
-
-    //!
-    //! Option saying if a source thread id is added into a log record
-    //!
-    bool threadID_;
 };
 
 template <std::size_t MessageLength> using ForkedLoggerMessageConsumerSPtr = std::shared_ptr<ForkedLoggerMessageConsumer<MessageLength>>;
@@ -1468,7 +1440,7 @@ public:
                 //       message producer is not its parent (its parent is `init`)
                 //       thus flushing process can be just stopped, it is not
                 //       necessary to call waitpid() or omething like this
-                if (kill(pid, stopSignal_) == 0) {
+                if (kill(pid, this->forkedLogTraits_.stopSignal_) == 0) {
                     //
                     // Waiting for flushing process stops running and clean up
                     // runtime environment
@@ -2013,25 +1985,21 @@ protected:
     //!
     //! @param[in] logTraits Logger options
     //! @param[in] forkedLogTraits Forked Logger specific options
-    //! @param[in] cpuAffinityPolicy CPU Affinity Policy unit
     //! @param[in] perm access permissions applied to created shared memory
     //!                 segment
     //!
     ForkedLogger(const Defender::Common::LogTraits& logTraits,
                  const Defender::Common::ForkedLogTraits& forkedLogTraits,
-                 const Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t& cpuAffinityPolicy,
                  const boost::interprocess::permissions& perm = boost::interprocess::permissions())
         : ForkedMessagePipeProducer_t(logTraits.options_,
                                       forkedLogTraits.sharedMemorySegmentName_,
                                       forkedLogTraits.messageQueueSize_,
                                       perm),
+          logTraits_(logTraits),
+          forkedLogTraits_(forkedLogTraits),
           logPriority_(logTraits.logPriority_),
-          logSource_(logTraits.logSource_),
-          hostName_(forkedLogTraits.hostName_),
-          cpuAffinityPolicy_(cpuAffinityPolicy),
-          flushPeriod_(forkedLogTraits.flushPeriod_),
-          stopSignal_(forkedLogTraits.stopSignal_),
-          maxAttemptNumber_(forkedLogTraits.maxAttemptNumber_),
+          cpuAffinityPolicy_(getProcessCPUAffinityPolicyUnit(forkedLogTraits.cpuAffinityPolicy_,
+                                                              forkedLogTraits.cpuSet_)),
           keepFlushProcessRunning_(false),
           silentMode_(false) {
         this->segmentData_->resetProducer(getpid());
@@ -2055,7 +2023,7 @@ protected:
             silentMode_.store(true, std::memory_order_release);
             return false;
         }
-        if (iterationCount < maxAttemptNumber_) {
+        if (iterationCount < forkedLogTraits_.maxAttemptNumber_) {
             return true;
         }
         if (silent()) {
@@ -2063,8 +2031,8 @@ protected:
         }
         //
         // Due to performance reasons `consumer` process state is checked once
-        // every `maxAttemptNumber_` attempts
-        if ((iterationCount % maxAttemptNumber_) == 0) {
+        // every `forkedLogTraits_.maxAttemptNumber_` attempts
+        if ((iterationCount % forkedLogTraits_.maxAttemptNumber_) == 0) {
             pid_t pid = this->segmentData_->getConsumer();
             if (pid == -1) {
 #ifdef FORKED_LOG_INTERNAL_PRINT
@@ -2081,7 +2049,7 @@ protected:
                 return false;
             }
 #if 1
-            if ((iterationCount % (maxAttemptNumber_ * 8)) == 0) {
+            if ((iterationCount % (forkedLogTraits_.maxAttemptNumber_ * 8)) == 0) {
 #ifdef FORKED_LOG_INTERNAL_PRINT
                 fprintf(stderr,
                         "[WARN][%s][%d][%d]: "
@@ -2147,7 +2115,7 @@ protected:
         };
         //
         // Check if `consumer` process is available
-        if (this->checkAttemptState(maxAttemptNumber_) == false) {
+        if (this->checkAttemptState(forkedLogTraits_.maxAttemptNumber_) == false) {
             return;
         }
         if (!this->reserveMessage(pMsg, func)) {
@@ -2320,19 +2288,19 @@ protected:
     }
 
     //!
+    //! Logger traits
+    //!
+    LogTraits logTraits_;
+
+    //!
+    //! Forked Logger specific traits
+    //!
+    ForkedLogTraits forkedLogTraits_;
+
+    //!
     //! Log Priority value
     //!
     LogPriority_t logPriority_;
-
-    //!
-    //! Log source (application acronym)
-    //!
-    std::string logSource_;
-
-    //!
-    //! Host name where application is running
-    //!
-    std::string hostName_;
 
     //!
     //! CPU Affinity Policy unit
@@ -2345,25 +2313,9 @@ protected:
     ITimestampRepresentationUnitSPtr_t timestampRepresentationUnit_;
 
     //!
-    //! Flush period flushing (Mesage Consumer) process extracts posted messages
-    //! and puts them to the destination (file, stream, etc.)
-    //!
-    ForkedLogTraits::FlushPeriod_t flushPeriod_;
-
-    //!
-    //! Signal used to stop fluhing process running
-    //!
-    int stopSignal_;
-
-    //!
     //! Flag if PROD mode is choosen
     //!
     std::atomic<bool> prodMode_;
-
-    //!
-    //! Max number od attempts to push/pop a messages to/from MPMC queue
-    //!
-    std::size_t maxAttemptNumber_;
 
     //!
     //! Boolean flag says if flushing process should go on running even message

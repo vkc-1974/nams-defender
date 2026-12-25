@@ -327,7 +327,7 @@ public:
     using Base = ForkedLogger<MessageLength>;
 
     LoggerProbe(const LogTraits& logTraits, const ForkedLogTraits& forkedLogTraits)
-        : Base(logTraits, forkedLogTraits, Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t{}) {
+        : Base(logTraits, forkedLogTraits) {
         // No real consumer process is spawned in these tests; mark the
         // current process as a live consumer so checkAttemptState() accepts
         // ordinary publishes.

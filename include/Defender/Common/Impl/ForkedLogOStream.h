@@ -93,37 +93,37 @@ private:
         }
         if (sTimestamp.empty()) {
             if (options.get<Defender::Common::LogOptions::OptionEnum::OptionThreadID>()) {
-                oStream_ << this->hostName_ << this->fieldDelimiterSymbol_
-                         << this->logSource_ << this->fieldDelimiterSymbol_
-                         << pid << this->fieldDelimiterSymbol_
-                         << msg.tid_ << this->fieldDelimiterSymbol_
-                         << toString(logPriority) << this->fieldDelimiterSymbol_
+                oStream_ << this->forkedLogTraits_.hostName_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->logTraits_.logSource_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << pid << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << msg.tid_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << toString(logPriority) << this->forkedLogTraits_.fieldDelimiterSymbol_
                          << message.data()
                          << std::endl;
             } else {
-                oStream_ << this->hostName_ << this->fieldDelimiterSymbol_
-                         << this->logSource_ << this->fieldDelimiterSymbol_
-                         << pid << this->fieldDelimiterSymbol_
-                         << toString(logPriority) << this->fieldDelimiterSymbol_
+                oStream_ << this->forkedLogTraits_.hostName_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->logTraits_.logSource_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << pid << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << toString(logPriority) << this->forkedLogTraits_.fieldDelimiterSymbol_
                          << message.data()
                          << std::endl;
             }
         } else {
             if (options.get<Defender::Common::LogOptions::OptionEnum::OptionThreadID>()) {
-                oStream_ << sTimestamp << this->fieldDelimiterSymbol_
-                         << this->hostName_ << this->fieldDelimiterSymbol_
-                         << this->logSource_ << this->fieldDelimiterSymbol_
-                         << pid << this->fieldDelimiterSymbol_
-                         << msg.tid_ << this->fieldDelimiterSymbol_
-                         << toString(logPriority) << this->fieldDelimiterSymbol_
+                oStream_ << sTimestamp << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->forkedLogTraits_.hostName_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->logTraits_.logSource_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << pid << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << msg.tid_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << toString(logPriority) << this->forkedLogTraits_.fieldDelimiterSymbol_
                          << message.data()
                          << std::endl;
             } else {
-                oStream_ << sTimestamp << this->fieldDelimiterSymbol_
-                         << this->hostName_ << this->fieldDelimiterSymbol_
-                         << this->logSource_ << this->fieldDelimiterSymbol_
-                         << pid << this->fieldDelimiterSymbol_
-                         << toString(logPriority) << this->fieldDelimiterSymbol_
+                oStream_ << sTimestamp << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->forkedLogTraits_.hostName_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->logTraits_.logSource_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << pid << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << toString(logPriority) << this->forkedLogTraits_.fieldDelimiterSymbol_
                          << message.data()
                          << std::endl;
             }
@@ -147,37 +147,37 @@ private:
         }
         if (sTimestamp.empty()) {
             if (options.get<Defender::Common::LogOptions::OptionEnum::OptionThreadID>()) {
-                oStream_ << this->hostName_ << this->fieldDelimiterSymbol_
-                         << this->logSource_.c_str() << this->fieldDelimiterSymbol_
-                         << getpid() << this->fieldDelimiterSymbol_
-                         << Defender::Common::getTid() << this->fieldDelimiterSymbol_
-                         << toString(LogPriority::Info) << this->fieldDelimiterSymbol_
+                oStream_ << this->forkedLogTraits_.hostName_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->logTraits_.logSource_.c_str() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << getpid() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << Defender::Common::getTid() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << toString(LogPriority::Info) << this->forkedLogTraits_.fieldDelimiterSymbol_
                          << "Log Flushing Process to [" << pid << "] process has been stopped"
                          << std::endl;
             } else {
-                oStream_ << this->hostName_ << this->fieldDelimiterSymbol_
-                         << this->logSource_.c_str() << this->fieldDelimiterSymbol_
-                         << getpid() << this->fieldDelimiterSymbol_
-                         << toString(LogPriority::Info) << this->fieldDelimiterSymbol_
+                oStream_ << this->forkedLogTraits_.hostName_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->logTraits_.logSource_.c_str() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << getpid() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << toString(LogPriority::Info) << this->forkedLogTraits_.fieldDelimiterSymbol_
                          << "Log Flushing Process to [" << pid << "] process has been stopped"
                          << std::endl;
             }
         } else {
             if (options.get<Defender::Common::LogOptions::OptionEnum::OptionThreadID>()) {
-                oStream_ << sTimestamp << this->fieldDelimiterSymbol_
-                         << this->hostName_ << this->fieldDelimiterSymbol_
-                         << this->logSource_.c_str() << this->fieldDelimiterSymbol_
-                         << getpid() << this->fieldDelimiterSymbol_
-                         << Defender::Common::getTid() << this->fieldDelimiterSymbol_
-                         << toString(LogPriority::Info) << this->fieldDelimiterSymbol_
+                oStream_ << sTimestamp << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->forkedLogTraits_.hostName_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->logTraits_.logSource_.c_str() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << getpid() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << Defender::Common::getTid() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << toString(LogPriority::Info) << this->forkedLogTraits_.fieldDelimiterSymbol_
                          << "Log Flushing Process to [" << pid << "] process has been stopped"
                          << std::endl;
             } else {
-                oStream_ << sTimestamp << this->fieldDelimiterSymbol_
-                         << this->hostName_ << this->fieldDelimiterSymbol_
-                         << this->logSource_.c_str() << this->fieldDelimiterSymbol_
-                         << getpid() << this->fieldDelimiterSymbol_
-                         << toString(LogPriority::Info) << this->fieldDelimiterSymbol_
+                oStream_ << sTimestamp << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->forkedLogTraits_.hostName_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << this->logTraits_.logSource_.c_str() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << getpid() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                         << toString(LogPriority::Info) << this->forkedLogTraits_.fieldDelimiterSymbol_
                          << "Log Flushing Process to [" << pid << "] process has been stopped"
                          << std::endl;
             }
@@ -202,18 +202,18 @@ private:
             sTimestamp = (*(this->timestampRepresentationUnit_))(timestamp);
         }
         if (sTimestamp.empty()) {
-            oStream_ << this->hostName_ << this->fieldDelimiterSymbol_
-                     << this->logSource_.c_str() << this->fieldDelimiterSymbol_
-                     << getpid() << this->fieldDelimiterSymbol_
-                     << toString(LogPriority::Warn) << this->fieldDelimiterSymbol_
+            oStream_ << this->forkedLogTraits_.hostName_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                     << this->logTraits_.logSource_.c_str() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                     << getpid() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                     << toString(LogPriority::Warn) << this->forkedLogTraits_.fieldDelimiterSymbol_
                      << "Parent process [" << pid << "] of Log Flushing Process [" << getpid() << "] has stopped unexpectedly"
                      << std::endl;
         } else {
-            oStream_ << sTimestamp << this->fieldDelimiterSymbol_
-                     << this->hostName_ << this->fieldDelimiterSymbol_
-                     << this->logSource_.c_str() << this->fieldDelimiterSymbol_
-                     << getpid() << this->fieldDelimiterSymbol_
-                     << toString(LogPriority::Warn) << this->fieldDelimiterSymbol_
+            oStream_ << sTimestamp << this->forkedLogTraits_.fieldDelimiterSymbol_
+                     << this->forkedLogTraits_.hostName_ << this->forkedLogTraits_.fieldDelimiterSymbol_
+                     << this->logTraits_.logSource_.c_str() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                     << getpid() << this->forkedLogTraits_.fieldDelimiterSymbol_
+                     << toString(LogPriority::Warn) << this->forkedLogTraits_.fieldDelimiterSymbol_
                      << "Parent process [" << pid << "] of Log Flushing Process [" << getpid() << "] has stopped unexpectedly"
                      << std::endl;
         }
@@ -255,20 +255,16 @@ public:
     //!
     //! @param[in] logTraits logger options
     //! @param[in] forkedLogTraits Forked Logger specific options
-    //! @param[in] cpuAffinityPolicy CPU Affinity Policy unit
-    //!                              (used to spawn a Message Consumer)
     //! @param[in] oStream stream instance to collect diagnostic messages
     //! @param[in] perm access permissions to created system wide available
     //!                 shared memory segment for interprocess communications
     //!
     ForkedOStreamLogger(const Defender::Common::LogTraits& logTraits,
                         const Defender::Common::ForkedLogTraits& forkedLogTraits,
-                        const Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t& cpuAffinityPolicy,
                         std::ostream& oStream,
                         const boost::interprocess::permissions& perm = boost::interprocess::permissions())
         : ForkedLogger_t(logTraits,
                          forkedLogTraits,
-                         cpuAffinityPolicy,
                          perm) {
         ForkedLogger_t::startFlushingProcess([&](boost::asio::io_context& ioService) { return open(ioService,
                                                                                                    logTraits,
@@ -282,8 +278,6 @@ public:
     //!
     //! @param[in] logTraits logger options
     //! @param[in] forkedLogTraits Forked Logger specific options
-    //! @param[in] cpuAffinityPolicy CPU Affinity Policy unit
-    //!                              (used to spawn a Message Consumer)
     //! @param[in] timestampRepresentationUnit Timestamp Representation Unit
     //! @param[in] oStream stream instance to collect diagnostic messages
     //! @param[in] perm access permissions to created system wide available
@@ -291,13 +285,11 @@ public:
     //!
     ForkedOStreamLogger(const Defender::Common::LogTraits& logTraits,
                         const Defender::Common::ForkedLogTraits& forkedLogTraits,
-                        const Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t& cpuAffinityPolicy,
                         const Defender::Common::ITimestampRepresentationUnitSPtr_t& timestampRepresentationUnit,
                         std::ostream& oStream,
                         const boost::interprocess::permissions& perm = boost::interprocess::permissions())
         : ForkedLogger_t(logTraits,
                          forkedLogTraits,
-                         cpuAffinityPolicy,
                          perm) {
         ForkedLogger_t::startFlushingProcess([&](boost::asio::io_context& ioService) { return open(ioService,
                                                                                                    logTraits,

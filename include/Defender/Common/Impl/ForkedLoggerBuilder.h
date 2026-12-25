@@ -52,8 +52,6 @@ buildForkedLoggerWrapper(const CreateOnly& createOnly,
 
         ForkedLoggerSPtr_t logger = createOStreamLogger<MessageLength>(logTraits,
                                                                        forkedLogTraits,
-                                                                       getProcessCPUAffinityPolicyUnit(forkedLogTraits.cpuAffinityPolicy_,
-                                                                                                       forkedLogTraits.cpuSet_),
                                                                        buildTimestampRepresentationUnit(logTraits.options_),
                                                                        *pStream);
         return createForkedLoggerWrapper(logger);
@@ -62,8 +60,6 @@ buildForkedLoggerWrapper(const CreateOnly& createOnly,
     if (logTraits.options_.get<LogOptions::OptionEnum::OptionFile>()) {
         ForkedLoggerSPtr_t logger = createFileLogger<MessageLength>(logTraits,
                                                                     forkedLogTraits,
-                                                                    getProcessCPUAffinityPolicyUnit(forkedLogTraits.cpuAffinityPolicy_,
-                                                                                                    forkedLogTraits.cpuSet_),
                                                                     buildTimestampRepresentationUnit(logTraits.options_),
                                                                     destination);
         return createForkedLoggerWrapper(logger);

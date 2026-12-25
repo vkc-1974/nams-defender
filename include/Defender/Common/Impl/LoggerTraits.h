@@ -121,11 +121,6 @@ private:
 //!
 struct LogTraits {
     //!
-    //! @brief Constructor (default)
-    //!
-    LogTraits();
-
-    //!
     //! @brief Constructor
     //!
     //! @param[in] logSource log source, supportd values:
@@ -139,21 +134,46 @@ struct LogTraits {
     LogTraits(const std::string logSource,
               const LogPriority logPriority = LogPriority::Emerg,
               const LogOptions& options = LogOptions());
+    LogTraits() = default;
+    LogTraits(const LogTraits&) = default;
+    LogTraits(LogTraits&&) = default;
+    ~LogTraits() = default;
+    LogTraits& operator=(const LogTraits&) = default;
+    LogTraits& operator=(LogTraits&&) = default;
 
     //!
     //! Log source (e.g. application acronym)
     //!
-    std::string logSource_;
+    std::string logSource_ = {};
 
     //!
     //! Log priority
     //!
-    LogPriority logPriority_;
+    LogPriority logPriority_ = LogPriority::Emerg;
 
     //!
     //! Log option binary mask
     //!
-    LogOptions options_;
+    LogOptions options_ = {};
+};
+
+using ForkedLogPolicy_t = std::function<bool (const std::size_t attempt)>;
+
+struct ForkedLogPolicies {
+    inline static const ForkedLogPolicy_t NoBlocked = [](const std::size_t) {
+        return false;
+    };
+
+    inline static const ForkedLogPolicy_t Blocked = [](const std::size_t) {
+        return true;
+    };
+
+    inline static ForkedLogPolicy_t BuildMaxAttemptPolicy(const std::size_t maxAttempts) {
+        return [=](const std::size_t currentAttempt) {
+            static const std::size_t MaxAttempts = maxAttempts;
+            return (currentAttempt < maxAttempts);
+        };
+    }
 };
 
 //!
@@ -172,12 +192,7 @@ struct ForkedLogTraits {
     static constexpr std::size_t DefaultMaxAttemptNumber = 1024 * 4;
     static constexpr Defender::Common::CPUAffinityPolicy DefaultCPUAffinityPolicy = CPUAffinityPolicy::InheritParentProcessPolicy;
     static constexpr std::size_t DefaultIdlePeriod = 16;
-    static const Defender::Common::CPUSet_t DefaultCPUSet;
-
-    //!
-    //! @brief Constructor (default)
-    //!
-    ForkedLogTraits();
+    static inline const Defender::Common::CPUSet_t DefaultCPUSet = {};
 
     //!
     //! @brief Constructor
@@ -190,26 +205,33 @@ struct ForkedLogTraits {
     ForkedLogTraits(const std::string& hostName,
                     const std::string& sharedMemorySegmentName);
 
+    ForkedLogTraits() = default;
+    ForkedLogTraits(const ForkedLogTraits&) = default;
+    ForkedLogTraits(ForkedLogTraits&&) = default;
+    ~ForkedLogTraits() = default;
+    ForkedLogTraits& operator=(const ForkedLogTraits&) = default;
+    ForkedLogTraits& operator=(ForkedLogTraits&&) = default;
+
     //!
     //! Host name
     //!
-    std::string hostName_;
+    std::string hostName_ = {};
 
     //!
     //! Shared memory segment name
     //!
-    std::string sharedMemorySegmentName_;
+    std::string sharedMemorySegmentName_ = {};
 
     //!
     //! Flush period (forked logger uses a periodic process to flush diagnostic
     //! messages to log destination)
     //!
-    FlushPeriod_t flushPeriod_;
+    FlushPeriod_t flushPeriod_ = {};
 
     //!
     //! Signal used to notify Forked Logger flushing process to stop running
     //!
-    int stopSignal_;
+    int stopSignal_ = ForkedLogTraits::DefaultStopSignal;
 
     //!
     //! Max length of resulting log message; following values are supported:
@@ -221,38 +243,42 @@ struct ForkedLogTraits {
     //! * 4096
     //! * 8192
     //!
-    std::size_t messageLength_;
+    std::size_t messageLength_ = ForkedLogTraits::DefaultMessageLength;
 
     //!
     //! MPMC queue length, must be a power of 2!
     //!
-    std::size_t messageQueueSize_;
+    std::size_t messageQueueSize_ = ForkedLogTraits::DefaultMessageQueueSize;
 
     //!
     //! Symbol used as a field delimiter in log message composer
     //!
-    char fieldDelimiterSymbol_;
+    char fieldDelimiterSymbol_ = ForkedLogTraits::DefaultFieldDelimiterSymbol;
 
     //!
     //! Max number of attempts doing to push/pop a message into/from
     //! message queue
     //!
-    std::size_t maxAttemptNumber_;
+    std::size_t maxAttemptNumber_ = ForkedLogTraits::DefaultMaxAttemptNumber;
 
     //!
     //! CPU affinity policy applied to Forked Logger's flushing process
     //!
-    Defender::Common::CPUAffinityPolicy cpuAffinityPolicy_;
+    Defender::Common::CPUAffinityPolicy cpuAffinityPolicy_ = ForkedLogTraits::DefaultCPUAffinityPolicy;
 
     //!
     //! A set of CPU units which Forked Logger's flushing process is assigned to
     //!
-    Defender::Common::CPUSet_t cpuSet_;
+    Defender::Common::CPUSet_t cpuSet_ = ForkedLogTraits::DefaultCPUSet;
 
     //!
     //! Idle period (in cycle number) to activate force synchronization
     //!
-    std::size_t idlePeriod_;
+    std::size_t idlePeriod_ = ForkedLogTraits::DefaultIdlePeriod;
+
+    ForkedLogPolicy_t reservePolicy_ = ForkedLogPolicies::Blocked;
+    ForkedLogPolicy_t pushPolicy_ = ForkedLogPolicies::Blocked;
+    ForkedLogPolicy_t popPolicy_ = ForkedLogPolicies::Blocked;
 };
 
 }  // namespace Common

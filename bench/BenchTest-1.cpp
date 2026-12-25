@@ -111,7 +111,6 @@ int main(const int argC, const char** argV) {
 
         FileLoggerUPtr_t pLogger(new FileLoggerUPtr_t::element_type(logTraits,
                                                                     forkedLogTraits,
-                                                                    getProcessCPUAffinityPolicyUnit(forkedLogTraits.cpuAffinityPolicy_),
                                                                     logFileName));
         doTests(pLogger.get(), iNumber, &ts);
 

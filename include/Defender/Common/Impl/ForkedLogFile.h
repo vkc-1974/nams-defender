@@ -122,31 +122,31 @@ private:
             if (options.get<Defender::Common::LogOptions::OptionEnum::OptionThreadID>()) {
                 fprintf(file_,
                         "%s%c %s%c %d%c %d%c %s%c %s\n",
-                        this->hostName_.c_str(),
-                        this->fieldDelimiterSymbol_,
-                        this->logSource_.c_str(),
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.hostName_.c_str(),
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
+                        this->logTraits_.logSource_.c_str(),
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         pid,
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         msg.tid_,
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         toString(logPriority).c_str(),
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         message.data());
 
             } else {
                 fprintf(file_,
                         "%s%c%s%c%d%c%d%c%s%c%s\n",
-                        this->hostName_.c_str(),
-                        this->fieldDelimiterSymbol_,
-                        this->logSource_.c_str(),
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.hostName_.c_str(),
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
+                        this->logTraits_.logSource_.c_str(),
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         pid,
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         msg.tid_,
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         toString(logPriority).c_str(),
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         message.data());
             }
         } else {
@@ -154,31 +154,31 @@ private:
                 fprintf(file_,
                         "%s%c%s%c%s%c%d%c%d%c%s%c%s\n",
                         sTimestamp.c_str(),
-                        this->fieldDelimiterSymbol_,
-                        this->hostName_.c_str(),
-                        this->fieldDelimiterSymbol_,
-                        this->logSource_.c_str(),
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.hostName_.c_str(),
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
+                        this->logTraits_.logSource_.c_str(),
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         pid,
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         msg.tid_,
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         toString(logPriority).c_str(),
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         message.data());
             } else {
                 fprintf(file_,
                         "%s%c%s%c%s%c%d%c%s%c%s\n",
                         sTimestamp.c_str(),
-                        this->fieldDelimiterSymbol_,
-                        this->hostName_.c_str(),
-                        this->fieldDelimiterSymbol_,
-                        this->logSource_.c_str(),
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.hostName_.c_str(),
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
+                        this->logTraits_.logSource_.c_str(),
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         pid,
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         toString(logPriority).c_str(),
-                        this->fieldDelimiterSymbol_,
+                        this->forkedLogTraits_.fieldDelimiterSymbol_,
                         message.data());
             }
         }
@@ -202,28 +202,28 @@ private:
         if (sTimestamp.empty()) {
             fprintf(file_,
                     "%s%c%s%c%d%c%s%cLog Flushing Process to [%d] process has been stopped\n",
-                    this->hostName_.c_str(),
-                    this->fieldDelimiterSymbol_,
-                    this->logSource_.c_str(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.hostName_.c_str(),
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
+                    this->logTraits_.logSource_.c_str(),
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     getpid(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     toString(LogPriority::Info).c_str(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     pid);
         } else {
             fprintf(file_,
                     "%s%c%s%c%s%c%d%c%s%cLog Flushing Process to [%d] process has been stopped\n",
                     sTimestamp.c_str(),
-                    this->fieldDelimiterSymbol_,
-                    this->hostName_.c_str(),
-                    this->fieldDelimiterSymbol_,
-                    this->logSource_.c_str(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.hostName_.c_str(),
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
+                    this->logTraits_.logSource_.c_str(),
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     getpid(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     toString(LogPriority::Info).c_str(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     pid);
         }
         fflush(file_);
@@ -249,14 +249,14 @@ private:
             fprintf(file_,
                     "%s%c%s%c%d%c%s%c"
                     "Parent process [%d] of Log Flushing Process [%d] has stopped unexpectedly\n",
-                    this->hostName_.c_str(),
-                    this->fieldDelimiterSymbol_,
-                    this->logSource_.c_str(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.hostName_.c_str(),
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
+                    this->logTraits_.logSource_.c_str(),
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     getpid(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     toString(LogPriority::Warn).c_str(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     pid,
                     getpid());
         } else {
@@ -264,15 +264,15 @@ private:
                     "%s%c%s%c%s%c%d%c%s%c"
                     "Parent process [%d] of Log Flushing Process [%d] has stopped unexpectedly\n",
                     sTimestamp.c_str(),
-                    this->fieldDelimiterSymbol_,
-                    this->hostName_.c_str(),
-                    this->fieldDelimiterSymbol_,
-                    this->logSource_.c_str(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.hostName_.c_str(),
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
+                    this->logTraits_.logSource_.c_str(),
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     getpid(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     toString(LogPriority::Warn).c_str(),
-                    this->fieldDelimiterSymbol_,
+                    this->forkedLogTraits_.fieldDelimiterSymbol_,
                     pid,
                     getpid());
         }
@@ -315,20 +315,16 @@ public:
     //!
     //! @param[in] logTraits logger options
     //! @param[in] forkedLogTraits Forked Logger specific options
-    //! @param[in] cpuAffinityPolicy CPU Affinity Policy unit
-    //!                              (used to spawn a Message Consumer)
     //! @param[in] logFileName file to store collected files
     //! @param[in] perm access permissions to created system wide available
     //!                 shared memory segment for interprocess communications
     //!
     ForkedFileLogger(const Defender::Common::LogTraits& logTraits,
                      const Defender::Common::ForkedLogTraits& forkedLogTraits,
-                     const Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t& cpuAffinityPolicy,
                      const std::filesystem::path& logFileName,
                      const boost::interprocess::permissions& perm = boost::interprocess::permissions())
         : ForkedLogger_t(logTraits,
                          forkedLogTraits,
-                         cpuAffinityPolicy,
                          perm) {
         ForkedLogger_t::startFlushingProcess([&](boost::asio::io_context& ioService) { return open(ioService,
                                                                                                    logTraits,
@@ -342,8 +338,6 @@ public:
     //!
     //! @param[in] logTraits logger options
     //! @param[in] forkedLogTraits Forked Logger specific options
-    //! @param[in] cpuAffinityPolicy CPU Affinity Policy unit
-    //!                              (used to spawn a Message Consumer)
     //! @param[in] timestampRepresentationUnit Timestamp Representation Unit
     //! @param[in] logFileName file to store collected files
     //! @param[in] perm access permissions to created system wide available
@@ -351,13 +345,11 @@ public:
     //!
     ForkedFileLogger(const Defender::Common::LogTraits& logTraits,
                      const Defender::Common::ForkedLogTraits& forkedLogTraits,
-                     const Defender::Common::IProcessCPUAffinityPolicyUnitSPtr_t& cpuAffinityPolicy,
                      const Defender::Common::ITimestampRepresentationUnitSPtr_t& timestampRepresentationUnit,
                      const std::filesystem::path& logFileName,
                      const boost::interprocess::permissions& perm = boost::interprocess::permissions())
         : ForkedLogger_t(logTraits,
                          forkedLogTraits,
-                         cpuAffinityPolicy,
                          perm) {
         ForkedLogger_t::startFlushingProcess([=, this](boost::asio::io_context& ioService) {
             return open(ioService,

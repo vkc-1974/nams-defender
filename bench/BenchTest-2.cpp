@@ -127,7 +127,6 @@ int main(const int argC, const char** argV) {
 
         FileLoggerUPtr_t pLogger(new FileLoggerUPtr_t::element_type(logTraits,
                                                                     forkedLogTraits,
-                                                                    getProcessCPUAffinityPolicyUnit(forkedLogTraits.cpuAffinityPolicy_),
                                                                     logFileName));
         for (std::size_t i = 0; i < tNumber; i++) {
             DurationVector_t * pTs = &tts[i];
